@@ -45,8 +45,11 @@ review fixes never land separately ahead of the code.
    branch, summarize the whole feature in the body. Copy SHAs from git output.
 4. Fast-forward main. No merge commits. Published main history is never
    rewritten; fix forward with a new commit.
-5. Cut a release after each landing that users need. Batch docs-only or test-only
-   landings into the next release.
+5. Group releases to avoid version churn (your human partner's rule, 2026-11-28). Land each
+   branch on main as it becomes ready, but cut one release for all the work currently in
+   flight: wait until the open tabs' branches have landed, or are clearly far off, before
+   tagging. Release early only for a fix that users are blocked on now. Docs-only and
+   test-only landings always ride along with the next release.
 
 ## Coordinating delegated runs
 
