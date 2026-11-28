@@ -76,12 +76,11 @@ Work in [WORKTREE] (branch `[BRANCH]`, cut from `[INTEGRATION_BRANCH]`).
 
 0. Workspace setup, before anything else. Run the steps your dispatch gives as
    [WORKSPACE_SETUP] exactly as written: they cut or reuse the worktree and branch, merge any stack
-   parents, find the base commit, write the brief to [BRIEF_FILE], and check that the toolchain
-   resolves inside [WORKTREE]. This step is mechanical: don't improvise around a failure. Return
-   early, without implementing, when the setup says to: `ALREADY_MERGED` (with `base`),
-   `STACK_CONFLICT` or `SETUP_FAILED` (each with `finding` naming the cause), or `IMPLEMENTED` with
-   `base` and `head` for a review re-entry whose branch already holds the implementation. Otherwise
-   continue; the base you found is [BASE] below.
+   parents, find the base commit, write the brief to [BRIEF_FILE], and run the project's setup step
+   so the tests import this worktree's code. Return early, without implementing, when the setup
+   says to: `ALREADY_MERGED` (with `base`), `STACK_CONFLICT` or `SETUP_FAILED` (each with `finding`
+   naming the cause), or `IMPLEMENTED` with `base` and `head` for a review re-entry whose branch
+   already holds the implementation. Otherwise continue; the base you found is [BASE] below.
 1. Read the current bead and comments as above, then the brief at [BRIEF_FILE]: the task's section of the plan, with files to touch, acceptance
    criteria, and steps.
 2. Implement what the task specifies, plus what it needs to build and be tested, with tests (TDD

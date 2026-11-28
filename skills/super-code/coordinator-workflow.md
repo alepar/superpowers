@@ -1154,9 +1154,10 @@ report paths, worktree, branch, integration branch, and `[WORKSPACE_SETUP]` — 
 commands for this attempt (fresh cut, stacked cut, re-cut after a cancellation, reuse on a restart,
 or a review re-entry). The template's step 0 runs them before anything else: cut or reuse the
 worktree and branch, merge any stack parents, find `base`, run `scripts/already-merged` on a reused
-branch and before a fresh cut, write the brief with `task-brief`, and check that the toolchain resolves inside the
-worktree. It returns before implementing with `ALREADY_MERGED` (closed by a close-only step),
-`STACK_CONFLICT` (the task waits for its parents to merge) or `SETUP_FAILED` (routed to the blocker
+branch and before a fresh cut, write the brief with `task-brief`, and run the project's setup step
+so the tests import this worktree's code (an editable install or workspace link pointing at another
+checkout is the hazard; a system toolchain is fine). It returns before implementing with
+`ALREADY_MERGED` (closed by a close-only step), `STACK_CONFLICT` (the task waits for its parents to merge) or `SETUP_FAILED` (routed to the blocker
 path like any BLOCKED, the cause as its finding); a review re-entry whose branch exists returns
 `IMPLEMENTED` with `base` and `head` and implements nothing. An `IMPLEMENTED` report without `base`
 is treated as BLOCKED, since the review package diffs from it. The template carries the rest of the
