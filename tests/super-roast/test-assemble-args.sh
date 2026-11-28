@@ -57,7 +57,7 @@ assert_eq "$code" 0 "design round 1 exits 0"
 assert_eq "$(q "$T/d1.json" "d.config.coreLenses.join(',') + ' | ' + d.config.widenLenses.join(',')")" "premortem,completeness,yagni,failure-mode,feasibility | security,maintainer" "design lens rosters from SKILL.md"
 assert_eq "$(q "$T/d1.json" "d.prompts.scoutDomainTemplate.includes('{{DOMAIN}}') && d.prompts.scoutDomainTemplate.includes('Epic bd-1')")" "true" "domain template keeps {{DOMAIN}} and carries caller context"
 run bash "$A" --mode design --inputs "docs/spec.md" --spec /abs/spec.md --out "$T/d1-manual.json"
-assert_eq "$(q "$T/d1-manual.json" "d.independence.endsWith(' · rung: manual fan-out') && d.prompts.reporter.includes('independence: same-family (Claude) — seat-differentiated panel · rung: manual fan-out')")" "true" "without --script, independence names the manual fan-out rung"
+assert_eq "$(q "$T/d1-manual.json" "d.independence === 'same-family (Claude) — seat-differentiated panel · rung: manual fan-out' && !d.prompts.reporter.includes('independence: same-family')")" "true" "without --script, independence names the manual fan-out rung; the reporter prompt leaves the line to the engine"
 
 echo "assemble-args: literal replacement metacharacters"
 # Exercise the real generator: string replacements must not interpret caller/report text.
@@ -95,9 +95,8 @@ for (const scenario of ['prior', 'inputs', 'independence']) {
   check('caller artifact keeps all replacement metacharacters in every scout', () => {
     for (const prompt of Object.values(args.prompts.scouts)) assert.ok(prompt.includes(artifact))
   })
-  if (customIndependence) check('caller independence stays literal in both reporter insertions', () => {
-    assert.ok(args.prompts.reporter.includes(`independence: ${independence}`))
-    assert.ok(args.prompts.reporter.includes(`The \`independence:\` line is \`${independence}\` exactly as the`))
+  if (customIndependence) check('caller independence stays literal in args.independence', () => {
+    assert.equal(args.independence, independence)
   })
   const source = readFileSync(`${stem}.js`, 'utf8')
   check('generated script parses with replacement metacharacters', () => {
@@ -398,6 +397,10 @@ for s in pr-r1:pr1 pr-r1-yield:pr1 pr-r1-preexisting:pr1 pr-r1-preexisting-fallb
   set +e; node "$SCRIPT_DIR/engine-mock.mjs" "$T/${s#*:}.js" "${s%%:*}"; rc=$?; set -e
   [ "$rc" -eq 0 ] || FAILURES=$((FAILURES + 1))
 done
+
+echo "engine convergence, readiness and fallback (node --test)"
+set +e; node --test "$SCRIPT_DIR/test-convergence-readiness.mjs" >"$T/convergence.out" 2>&1; rc=$?; set -e
+if [ "$rc" -eq 0 ]; then pass "test-convergence-readiness.mjs"; else fail "test-convergence-readiness.mjs"; grep -E '^not ok|AssertionError|Error' "$T/convergence.out" | head -20; fi
 
 echo
 if [ "$FAILURES" -eq 0 ]; then echo "All super-roast assemble-args tests passed"; else echo "$FAILURES failure(s)"; exit 1; fi

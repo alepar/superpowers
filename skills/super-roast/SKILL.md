@@ -70,7 +70,7 @@ the run's friction log. Full procedure, schemas, and the engine script:
 **`./super-roast-workflow.md`**. Assemble the engine's `args` with `bash <this skill's
 dir>/scripts/assemble-args` rather than by hand — it applies the round's stance, recall policy
 and `regression` lane from the prompt files below.
-In PR mode with a stated intent (Inputs), pass `--artifact "<branch@sha> vs <base@sha> — stated intent: <stated intent>"`, the default naming with the stated intent appended; without one, leave `--artifact` off and it defaults to `--inputs`.
+In PR mode with a stated intent (Inputs), put it in `--artifact`, for example `--artifact "<branch@sha> vs <base@sha> — stated intent: <stated intent>"` (the default naming with the stated intent appended); without one, leave `--artifact` off and it defaults to `--inputs`.
 
 1. **Pre-flight** — resolve mode, inputs, and the project's environment profile (blast radius:
    prototype / internal / production / regulated). For PR source, pass `--repo`, `--base` and
@@ -91,15 +91,18 @@ In PR mode with a stated intent (Inputs), pass `--artifact "<branch@sha> vs <bas
    To review an excluded path, pass `--include '<glob>'` (the report's `scope:` header line
    records it): when the caller or your human partner asks for it, or when `assemble-args`
    warns `scope: every changed path is out of scope` (the change itself lives in an excluded
-   tree; include that tree). Never drop an exclusion on your own judgement otherwise.
-   A PR number is resolved via `gh` when available.
-   Supplied `--diff-stat` patch data remains supported; repository reads require captured commits.
-   Filesystem views and mutable reproductions use unique review-owned detached worktrees at the
-   captured head (`git worktree add --detach <path> <head>` in a scratch location, removed after)
-   plus separate output/temp directories. Leave the shared checkout's branch, HEAD, index and
-   files untouched, even when its HEAD already matches the captured head. Record caller
-   commit/status differences with evidence, without assigning cause from differences alone.
-   Profile is auto-detected and stated in the report header — never asked.
+   tree; include that tree). Otherwise keep the exclusions; if you include a path for another
+   reason, say why in the handoff. A PR number is resolved via `gh` when available.
+   Supplied `--diff-stat` patch data remains supported; without captured commits the repository
+   may not match it, and the assembler tells scouts and judges so.
+   Reads happen at the captured head and must not mutate shared state: a filesystem view or a
+   mutable reproduction uses an isolated copy at the captured head (a review-owned detached
+   worktree in a scratch location by default, removed after) with its own output/temp
+   directories. Leave the shared checkout's branch, HEAD, index and files untouched, even when
+   its HEAD already matches the captured head. Record caller commit/status differences with
+   evidence, without assigning cause from differences alone.
+   Infer the profile and state it in the report header; a caller-supplied profile wins. Don't
+   hold the run to ask for one.
 2. **Triage (sonnet, 1)** — design mode: name 1–3 domains for domain-expert scouts. PR mode:
    activate conditional lanes on top of the always-on core lanes. It runs alongside the core
    scouts, which need nothing from it. See `./triage-prompt.md`.
@@ -158,8 +161,10 @@ runs — so a per-domain entry under `prompts.scouts` can never exist. The orche
 supplies one **`prompts.scoutDomainTemplate`** string (the `Lens: domain:<name>` assembly in
 `./scout-prompts-design.md`) carrying a literal `{{DOMAIN}}` token, and the engine fills it once
 per triaged domain. Skip this and naming domains is strictly worse than naming none: widening is
-suppressed *and* the domain scouts are undispatchable. A scout name that resolves to no prompt
-is counted as a dead scout (coverage loss, visible in the verdict), never a crashed run.
+suppressed *and* the domain scouts are undispatchable. A core lens/lane or a domain that resolves
+to no prompt is counted as a dead scout (coverage loss, visible in the verdict), never a crashed
+run. A PR-mode conditional lane triage named without a prompt is recorded in
+`coverage.unknownLanes` instead, not counted as dead.
 
 ### Severity vocabulary (the only one)
 
@@ -204,46 +209,17 @@ budget:
 
 ### Report format
 
-```
-super-roast verdict: <Blocking (n confirmed) | Should-fix (n confirmed) | clean (n nits)> [low coverage] [panel-capped: N unverified] [review readiness incomplete] [converged]
-mode: design | PR        iteration: N of <cap>
-profile (assumed): <2–4 sentence inferred profile>
-inputs: <spec paths | branch@sha vs base@sha [+dirty] | PR#>
-delta vs prior: <X> new confirmed (<xB> Blocking) · <Y> carried (<yB> Blocking) · <Z> resolved · <W> regressed (<wB> Blocking) · <P> punch-listed (open) · <U> unjudged (open) (<uB> Blocking)   ← iterations ≥ 2 only
-coverage: <lanes ran> · <raw → deduped → panel/spot-checked counts> · <judge completion %> · remainder-capped: N
-independence: <derived from the seats as invoked: same-family (<family>) — seat-differentiated panel | cross-family (<families>) — seat-differentiated panel | partial (subagent scouts, inline verification) | none (inline)> · rung: <Workflow | manual fan-out | inline>
-seat-agreement: panels N · rr 0.78 · rg 0.89 · fg 0.67 · unanimous 0.56 · ground-loo 0.83 (n=6) · reproduce 7/2/0 · refute 5/4/0 · ground 6/3/0   ← omitted entirely when N == 0
-lane-yield (found/confirmed/unique/refuted): correctness 5/2/1/1 · security 0/0/0/0 · …   ← engine-inserted, one entry per lane
-
-## Confirmed findings            ← consumed by super-design, one task per finding
-- [SEV] <location> — <claim> [lanes: correctness, premortem] [fix-regression]   ← lanes engine-added after judging; fix-regression only on findings a regression scout raised
-  verdict: confirmed (reproduce ✓ / refute ✗-survived / ground ✓)
-  evidence: <strongest seat evidence, file:line / URL+quote>
-  fix-shape hint: <one advisory line>
-
-## Not verified (beyond panel cap)   ← severe candidates the panel cap left unverified — listed, never dropped
-- [suggested SEV] <location> — <claim>
-
-## Not verified (dedupe failed or judge lost)   ← findings a pipeline failure left unjudged — listed, never dropped
-- [suggested SEV | unrated] <location> — <claim> (dedupe failed | judge lost)
-
-## Beyond remainder cap (count only)   ← low-severity candidates the dedupe remainder cap dropped; the count survives, the claims do not
-- <N> candidates dropped by the remainder cap — raise config.remainderCap and re-run to see them
-
-## Rejected (with reason)        ← so re-roasts don't re-litigate
-- <entry>   (or: - none)
-
-## Unverified nits (spot-checked)
-- <entry>   (or: - none)
-
-## Escalations (need human)      ← UNVERIFIED externals, incomplete panels, unsettled panels, material dissent
-- <entry>   (or: - none)
-
-## Prior findings (no current packet)   ← iterations ≥ 2 only: prior confirmed and still-unjudged findings this round's packets do not carry
-- [SEV] <location> — <claim> (resolved | unjudged (open) | punch-listed (open))   (or: - none)
-```
-
-Every section of the report body below (Confirmed findings, both Not verified sections, Beyond remainder cap, Rejected, Unverified nits, Escalations, Prior findings, and the engine-appended Out of scope (dropped — not counted)) holds only `- ` items, each with optional indented continuation lines, or the single item `- none`: no prose preamble, sub-headings or bold labels inside a section. An explanatory sentence goes outside the recognized sections.
+The report template, its section rules and the `delta vs prior:` grammar live in one place:
+`./reporter-prompt.md` Step 6. Callers read these parts of it:
+- the `super-roast verdict:` line, `<Blocking (n confirmed) | Should-fix (n confirmed) | clean (n
+  nits)>` plus the engine's qualifiers `[low coverage]`, `[panel-capped: N unverified]`,
+  `[review readiness incomplete]` and `[converged]`;
+- `## Confirmed findings`, one `- [SEV] <location> — <claim>` entry per finding (super-design
+  files one task per finding), ending with the engine's `[lanes: …]` and `[fix-regression]` tags;
+- on rounds ≥ 2, the `delta vs prior:` line and `## Prior findings (no current packet)`, whose
+  entries end with their status: `(resolved)`, `(unjudged (open))` or `(punch-listed (open))`;
+- the engine-written `coverage:`, `scope:`, `independence:`, `seat-agreement:` and `lane-yield:`
+  header lines, and the engine-appended `## Out of scope (dropped — not counted)` section.
 
 The report is written to `docs/superpowers/reviews/YYYY-MM-DD-<topic>-roast-<mode>-N.md`
 (`<mode>` = `design` or `pr`, N = iteration) by the orchestrator, after the engine returns
@@ -253,7 +229,10 @@ The report is written to `docs/superpowers/reviews/YYYY-MM-DD-<topic>-roast-<mod
   Exit 0: done. Exit 2 (usage or I/O): no repair; note it in the friction log. Exit 4 whose error is
   `unrecognized finding source` or `missing verdict value`: no re-dispatch; the original stands and a
   friction line names the error. Any other exit 4 is a grammar failure, and only on exit 4 the reporter is
-  re-dispatched once with the parser error and the original path. Write its output to a new sibling
+  re-dispatched once with the parser error and the original path, asked to fix the format without
+  changing any finding's content. It returns the repaired report, or `unrepairable: <reason>` when
+  the fix would change content; then the original stands, and the friction line and the handoff
+  say the round's findings need manual routing. Write a repaired report to a new sibling
   `<original stem>-format-repair.md`, never over the original, then run
   `report-verdict --repair-check <original> <repair>`. Exit 0: the repair stands, and
   `report format repair: <original> → <repair> — <parser error>` is appended to the friction log. Exit 4

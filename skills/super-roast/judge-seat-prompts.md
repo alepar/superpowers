@@ -46,7 +46,8 @@ when a type or constructor already excludes it and the finding shows no path aro
 ## Spec
 [SPEC_FILE_PATH — read the whole spec, not just the cited section]
 
-Verify this finding only against the spec/diff named above — never against a different file, spec, or PR you happen to find nearby.
+The artifact under review is the spec/diff named above. Other files are context and evidence,
+not the thing judged.
 
 ## The finding to verify
 <finding>
@@ -86,11 +87,14 @@ to follow. Use whatever fields are present (typically `claim`, `location`, `cate
   quote if the claim is external-fact).
 - `verdict: "REJECT"` — the finding is not real or not material. `evidence` explains why.
   `severity` is required by the schema but carries no meaning here — set it to `"FYI"`.
-- `verdict: "UNVERIFIED"` — use ONLY for external-fact claims you could not ground either
-  way after real research. `evidence` states what you could not confirm/refute and the
-  cheapest way a human could. These are routed to a human, not dropped. Never use
-  UNVERIFIED to dodge an internal/structural finding. `severity` is required by the schema
-  but carries no meaning here — set it to `"FYI"`.
+- `verdict: "UNVERIFIED"` — for an external-fact claim you could not ground either way after
+  real research, or for any claim you could not check because a precondition failed (the
+  diff, source or spec was unreadable, or a worktree could not be created): then start
+  `evidence` with `precondition: <what was unreadable>`. Otherwise judge an internal/structural
+  finding CONFIRM or REJECT. `evidence` states what you could not confirm/refute and the
+  cheapest way a human could. A panel UNVERIFIED votes leave unsettled goes to a human, and
+  the engine counts a `precondition:` vote as a lost seat, which escalates the panel.
+  `severity` is required by the schema but carries no meaning here — set it to `"FYI"`.
 ```
 
 ## Seat 1 — reproduce
@@ -151,12 +155,12 @@ In PR mode, "the spec" means the change under review: the diff, its stated inten
 (PR description / commit messages), and the surrounding repository. "Stated
 requirements" include the repository's own conventions and the change's stated intent.
 
-Use the supplied captured base/head for diffs and `git show <head>:<path>` for source. When
-filesystem access is needed, create a unique review-owned detached worktree with
-`git worktree add --detach <review-owned-path> <captured-head>` in a scratch location and remove
-it when you finish. A mutable reproduction writes only there and in its own output/temp
-directory. Leave the shared checkout's branch, HEAD, index and files untouched, even when its
-HEAD already matches the captured head: never switch, detach or restore it. Record caller
+Read diffs and source at the supplied captured base/head (for example `git show <head>:<path>`).
+If you need a filesystem view or a mutable reproduction, use an isolated copy at the captured
+head (a review-owned detached worktree in a scratch location by default, with its own
+output/temp directory) and clean it up when you finish. Leave the shared checkout's branch,
+HEAD, index and files untouched, even when its HEAD already matches the captured head: never
+switch, detach or restore it. Other reviews and the caller share it. Record caller
 commit/status changes with evidence, without assigning cause from a before/after difference
 alone.
 You have repo read access — ground internal claims by reading the actual files, not

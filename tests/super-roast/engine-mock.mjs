@@ -88,7 +88,7 @@ const scoutLabels = seen.filter(s => s.label.startsWith('scout:')).map(s => s.la
 
 check('no unfilled assembly markers reach any agent', () => {
   for (const s of seen) for (const m of ['[LANE]', '[LENS]', '[ITERATION_STANCE]', '[RECALL_POLICY]', '[SEAT PROCEDURE]', '[SPEC_FILE_PATH', '{{'])
-    assert.ok(!s.prompt.replace('the literal text `{{INDEPENDENCE}}`', '').includes(m), `${s.label} carries ${m}`)
+    assert.ok(!s.prompt.includes(m), `${s.label} carries ${m}`)
 })
 check('triage lane enum built from the assembled conditional lanes', () => {
   const items = by('triage')[0].o.schema.properties.lanes.items
@@ -226,7 +226,6 @@ if (scenario === 'design-r1') {
   check('domain scout dispatched from the template', () => {
     assert.ok(scoutLabels.includes('domain:queueing'))
     assert.ok(by('scout:domain:queueing')[0].prompt.includes('You are a queueing expert'))
-    assert.ok(by('scout:domain:queueing')[0].prompt.includes('`domain:queueing`'))
   })
   check('widen lenses not added when triage named a domain', () => assert.ok(!scoutLabels.includes('security')))
   check('spec path reaches scouts and seats', () => {

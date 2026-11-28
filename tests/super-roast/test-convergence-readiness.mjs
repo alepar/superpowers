@@ -27,14 +27,14 @@ async function execute(options = {}) {
     config: { coreLanes: names },
     ...options.args,
   }
-  args.prompts.reporter ??= '{{COVERAGE_JSON}}\n{{COVERAGE_LINE}}\n{{PACKETS_JSON}}\n{{FIXES_CHECKED}}'
+  args.prompts.reporter ??= '{{COVERAGE_JSON}}\n{{PACKETS_JSON}}\n{{FIXES_CHECKED}}'
   if ('readiness' in options) args.reviewReadiness = options.readiness
   const agent = async (prompt, o) => {
     calls.push(o.label)
     if (o.label === 'triage') return { lanes: [], domains: [] }
-    if (o.label.startsWith('scout:')) return options.deadScout && o.label === `scout:${lane}` ? null : { findings: o.label === `scout:${lane}` ? options.findings ?? [] : [], ...(o.label === `scout:${lane}` && options.fixesChecked ? { fixesChecked: options.fixesChecked } : {}) }
+    if (o.label.startsWith('scout:')) return options.deadScout && o.label === `scout:${lane}` ? null : { findings: o.label === `scout:${lane}` ? options.findings ?? [] : [], ...(o.label === `scout:${lane}` && options.fixesChecked ? { fixesChecked: options.fixesChecked } : {}), ...(o.label === `scout:${lane}` && options.inspection ? { inspection: options.inspection } : {}) }
     if (o.label === 'dedupe') return { groups: (options.findings ?? []).map((_, i) => ({ ids: [i], suggestedSeverity: 'Should-fix', rank: i })) }
-    if (o.label.startsWith('judge:')) return vote()
+    if (o.label.startsWith('judge:')) return options.seatVote ? options.seatVote(o.label) : vote()
     if (o.label === 'reporter') { reporterPrompts.push(prompt); return options.reporterFailed ? null : options.report ?? report() }
     throw Error(`unexpected call ${o.label}`)
   }
@@ -178,6 +178,90 @@ test('fix-regression tag skips punch-listed keys and touches only Confirmed find
   assert.ok(lines.includes('- [Should-fix] a.js:2 — defect 1 [lanes: regression] [fix-regression]'), result.reportMarkdown)
   assert.ok(lines.includes('- [Should-fix] a.js:2 — defect 1 (unjudged (open))'), result.reportMarkdown)
   assert.deepEqual(result.fixRegressions.map(f => f.location), ['a.js:2'])
+})
+test('a scout reporting incomplete inspection is lost coverage, never a clean lane', async () => {
+  const { result } = await execute({ readiness: ready, inspection: { complete: false, reason: 'git show failed: captured head missing' }, report: report('clean (0 nits) [converged]') })
+  noConvergence(result)
+  assert.equal(result.coverage.lowCoverage, true)
+  assert.deepEqual(result.coverage.scoutsLimited, ['core1 (git show failed: captured head missing)'])
+  assert.ok(result.reportMarkdown.split('\n').some(l => l.startsWith('coverage:') && l.includes('inspection incomplete: core1 (git show failed')), result.reportMarkdown)
+  assert.ok(result.verdict.includes('[low coverage]'))
+})
+test('scouts need not return category; the engine stamps the dispatching lane', async () => {
+  const bare = { claim: 'defect', location: 'a.js:1', external: false, evidence: 'observed' }
+  const { result } = await execute({ readiness: ready, findings: [bare], report: report('Should-fix (1 confirmed)') })
+  assert.deepEqual(result.coverage.laneYield.core1, { found: 1, confirmed: 1, unique: 1, refuted: 0 })
+})
+test('reporter coverage line is kept beside the engine coverage line; independence comes from args', async () => {
+  const rep = report('clean (0 nits)', '## Confirmed findings\n- none')
+  rep.reportMarkdown = rep.reportMarkdown.replace('coverage: reporter supplied\n', 'reporter coverage: only two of five hunks inspected\n')
+  const { result } = await execute({ readiness: ready, report: rep })
+  const head = result.reportMarkdown.split('\n').slice(0, result.reportMarkdown.split('\n').findIndex(l => l.startsWith('## ')))
+  assert.equal(head.filter(l => l.startsWith('reporter coverage:')).length, 1, head.join('\n'))
+  assert.ok(head.includes('reporter coverage: only two of five hunks inspected'), head.join('\n'))
+  assert.ok(head.indexOf('reporter coverage: only two of five hunks inspected') > head.findIndex(l => l.startsWith('coverage:')), head.join('\n'))
+  assert.ok(head.includes('independence: same-family (test) · rung: manual fan-out'), head.join('\n'))
+  // A stated source limit vetoes convergence even without the [low coverage] tag.
+  const empty = await execute({ readiness: ready, report: { ...rep, verdict: 'clean (0 nits) [converged]' } })
+  noConvergence(empty.result)
+  assert.ok(empty.result.verdict.includes('[low coverage]'), empty.result.verdict)
+  const bare = await execute({ readiness: ready, args: { independence: undefined }, report: report('clean (0 nits)') })
+  assert.ok(bare.result.reportMarkdown.includes('independence: unknown — args.independence not supplied'), bare.result.reportMarkdown)
+})
+test('a Prior findings status counts only as the last thing on the line, for the engine as for findings-ledger', async () => {
+  const priorReport = '## Confirmed findings\n- none\n## Prior findings (no current packet)\n- [Blocking] b.js:2 — older defect (unjudged (open))\n- [Blocking] d.js:4 — note quotes (unjudged (open)) mid-line (resolved)\n'
+  const { result } = await execute({ readiness: ready, args: { priorReport }, report: report('clean (0 nits) [converged]') })
+  noConvergence(result)
+  assert.ok(result.enforcement.includes('converged: withheld, 1 prior Blocking unjudged (open): b.js:2'), result.enforcement.join('; '))
+})
+test('the fallback report carries prior entries forward, so the next round still withholds convergence', async () => {
+  const priorReport = '## Confirmed findings\n- [Blocking] a.js:1 — old defect [lanes: core1]\n- [Should-fix] a.js:9 — minor\n## Prior findings (no current packet)\n- [Blocking] b.js:2 — older defect (unjudged (open))\n- [Nit] c.js:3 — gone (resolved)\n'
+  const fixesChecked = [{ prior: '[Should-fix] a.js:9', held: true, evidence: 'a.js:9 fixed' }]
+  const round2 = await execute({ readiness: ready, args: { priorReport }, fixesChecked, reporterFailed: true })
+  const md = round2.result.reportMarkdown
+  noConvergence(round2.result)
+  assert.ok(md.includes('delta vs prior: 0 new confirmed (0 Blocking) · 0 carried (0 Blocking) · 1 resolved · 0 regressed (0 Blocking) · 0 punch-listed (open) · 2 unjudged (open) (2 Blocking)'), md)
+  const lines = md.split('\n')
+  assert.ok(lines.includes('## Prior findings (no current packet)'), md)
+  assert.ok(lines.includes('- [Blocking] a.js:1 — old defect (unjudged (open))'), md)
+  assert.ok(lines.includes('- [Blocking] b.js:2 — older defect (unjudged (open))'), md)
+  assert.ok(lines.includes('- [Should-fix] a.js:9 — minor (resolved)'), md)
+  assert.ok(!md.includes('c.js:3'), 'a resolved prior entry is not tracked again')
+  // Round 3 reads the fallback report as its prior: both Blocking stay held until checked.
+  const round3 = await execute({ readiness: ready, args: { iteration: 3, priorReport: md }, report: report('clean (0 nits) [converged]') })
+  assert.ok(round3.result.enforcement.includes('converged: withheld, 2 prior Blocking unjudged (open): a.js:1; b.js:2'), round3.result.enforcement.join('; '))
+  const held = [{ prior: '[Blocking] a.js:1', held: true, evidence: 'fixed' }, { prior: '[Blocking] b.js:2', held: true, evidence: 'fixed' }]
+  const round3held = await execute({ readiness: ready, args: { iteration: 3, priorReport: md }, fixesChecked: held, report: report('clean (0 nits) [converged]') })
+  assert.ok(round3held.result.verdict.includes('[converged]'), round3held.result.enforcement.join('; '))
+  // Round 1 fallback has neither.
+  const r1 = await execute({ readiness: ready, args: { iteration: 1, priorReport: '' }, reporterFailed: true })
+  assert.ok(!r1.result.reportMarkdown.includes('delta vs prior:') && !r1.result.reportMarkdown.includes('## Prior findings'), r1.result.reportMarkdown)
+})
+test('a precondition UNVERIFIED vote is a lost seat: the panel escalates and coverage records it', async () => {
+  const pre = { verdict: 'UNVERIFIED', severity: 'FYI', evidence: 'precondition: git show failed for the captured head' }
+  const { result } = await execute({ readiness: ready, findings: [finding()], seatVote: l => l.startsWith('judge:refute') ? pre : vote(), report: report('Should-fix (1 confirmed)') })
+  assert.equal(result.routeCounts['escalate:dead-seat'], 1, JSON.stringify(result.routeCounts))
+  assert.equal(result.coverage.lowCoverage, true)
+})
+test('the fallback delta counts a confirmed fix-regression as regressed', async () => {
+  const priorReport = '## Confirmed findings\n- [Should-fix] a.js:1 — old defect\n'
+  const { result } = await execute({ lane: 'regression', readiness: ready, findings: [finding(0), finding(1)], reporterFailed: true, args: { priorReport, config: { coreLanes: ['regression'] } } })
+  assert.ok(result.reportMarkdown.includes('delta vs prior: 0 new confirmed (0 Blocking) · 0 carried (0 Blocking) · 0 resolved · 2 regressed (0 Blocking) ·'), result.reportMarkdown)
+})
+test('the reporter template delta line parses with the engine and findings-ledger readers', () => {
+  const reporter = readFileSync(new URL('../../skills/super-roast/reporter-prompt.md', import.meta.url), 'utf8')
+  const tpl = reporter.split('\n').find(l => l.startsWith('delta vs prior: <X>'))
+  assert.ok(tpl, 'template delta line found')
+  const filled = tpl.replace('<X>', '1').replace('<xB>', '1').replace('<Y>', '2').replace('<yB>', '3').replace('<Z>', '4').replace('<W>', '5').replace('<wB>', '6').replace('<P>', '7').replace('<U>', '8').replace('<uB>', '9')
+  assert.ok(!/<[^>]+>/.test(filled), filled)
+  // Engine reader (super-roast-workflow.md enforce): the unjudged Blocking term.
+  assert.equal((filled.match(/(\d+) unjudged \(open\) \((\d+) Blocking\)/) ?? [])[2], '9')
+  // findings-ledger reader (sed -E): the carried and regressed Blocking terms.
+  assert.equal((filled.match(/.*[^0-9]([0-9]+) carried \(([0-9]+) Blocking\).*/) ?? [])[2], '3')
+  assert.equal((filled.match(/.*[^0-9]([0-9]+) regressed \(([0-9]+) Blocking\).*/) ?? [])[2], '6')
+  const ledger = readFileSync(new URL('../../skills/super-design/scripts/findings-ledger', import.meta.url), 'utf8')
+  assert.ok(ledger.includes('carried \\(([0-9]+) Blocking\\)') && ledger.includes('regressed \\(([0-9]+) Blocking\\)'), 'findings-ledger still reads these terms')
+  assert.ok(doc.includes('(\\d+) unjudged \\(open\\) \\((\\d+) Blocking\\)'), 'engine still reads the unjudged term')
 })
 test('Blocking verdict cannot carry reporter-supplied convergence', async () => {
   for (const findings of [[], [finding()]]) noConvergence((await execute({ readiness: ready, findings, report: report('Blocking (1 confirmed) [converged]') })).result)

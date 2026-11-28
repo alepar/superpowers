@@ -624,8 +624,9 @@ SD=$(flat "$REPO_ROOT/skills/super-design/SKILL.md")
 has() { if printf '%s\n' "$1" | grep -qF -- "$2"; then pass "$3"; else fail "$3"; echo "    missing: $2"; fi; }
 has "$RP" 'only `- ` items' "reporter-prompt: body rule, list items only"
 has "$RP" 'no prose preamble, sub-headings or bold labels' "reporter-prompt: body rule, no preamble"
-has "$SR" 'only `- ` items' "super-roast SKILL: body rule, list items only"
-has "$SR" 'no prose preamble, sub-headings or bold labels' "super-roast SKILL: body rule, no preamble"
+# One source for the report format: SKILL.md links the reporter template instead of copying it.
+has "$SR" 'live in one place: `./reporter-prompt.md` Step 6' "super-roast SKILL: report format links the reporter template"
+if printf '%s\n' "$SR" | grep -qF 'no prose preamble, sub-headings or bold labels'; then fail "super-roast SKILL: no second copy of the body rule"; else pass "super-roast SKILL: no second copy of the body rule"; fi
 for phrase in '--complete --source format-check' 'only on exit 4' '-format-repair.md' '--repair-check' 'report format repair:' "round's report path"; do
   has "$SR" "$phrase" "super-roast SKILL write step: $phrase"
 done

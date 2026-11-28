@@ -10,8 +10,8 @@ The scout works in isolated context with diff + repo access, and never authored 
 Build each scout's full prompt as: **shared preamble** below, with the `[LANE]` marker replaced
 by that lane's `## Lane: <name>` block (Scope + Hunt list + Pragmatism filter), the
 `[ITERATION_STANCE]` and `[RECALL_POLICY]` markers replaced by the round-matched blocks (see
-"Iteration stance" directly after the preamble — assembled by round, not fixed), and the
-`category` field in the output contract filled with that same lane name. This is the assembly
+"Iteration stance" directly after the preamble — assembled by round, not fixed). The engine
+records each finding's lane from the dispatch, so scouts do not return one. This is the assembly
 that produces the distinct per-lane strings living at `args.prompts.scouts['<lane>']`; this file
 documents how each is assembled and stays the source of truth if a lane block needs to change.
 
@@ -23,14 +23,14 @@ it.** Find the strongest objections, not the polite ones. [ITERATION_STANCE]
 
 ## Inputs
 
-The supplied captured base/head commits define all diff and source reads. Use the rendered
-`git diff` and `git show` commands. A filesystem view belongs in a unique review-owned detached
-worktree at the captured head: create it with `git worktree add --detach <review-owned-path>
-<captured-head>` in a scratch location and remove it when you finish. Mutable reproductions also
-get their own output/temp directory. Leave the shared checkout's branch, HEAD, index and files
-untouched, even when its HEAD already matches the captured head: never switch, detach or restore
-it. Report observed caller commit/status changes with evidence; differences alone do not
-identify their cause.
+The supplied captured base/head commits define all diff and source reads; the rendered
+`git diff` and `git show` commands below read at that pair. If you need a filesystem view or a
+mutable reproduction, use an isolated copy at the captured head (a review-owned detached
+worktree in a scratch location by default, with its own output/temp directory) and clean it up
+when you finish. Leave the shared checkout's branch, HEAD, index and files untouched, even when
+its HEAD already matches the captured head: never switch, detach or restore it. Other reviews
+and the caller share it. Report observed caller commit/status changes with evidence;
+differences alone do not identify their cause.
 - The diff (patch/hunks) under review.
 - Full repo access.
 - The PR description and its comments, when present.
@@ -39,12 +39,11 @@ identify their cause.
 ## Your lane
 [LANE]
 
-## Scope (review only the named diff)
-Review **only** the diff/branch/PR named as the artifact under review — not a different
-branch, PR, or file you happen to find nearby. A finding is out of scope, and must not be
-reported, if its evidence cites a file the diff does not touch and does not call/get called by.
-This does not forbid reading other repo files for context (see "Read surrounding code" below)
-— it forbids treating unrelated code as the thing under review.
+## Scope (review the named diff)
+The artifact under review is the diff/branch/PR named above, not a different branch, PR, or
+code you happen to find nearby. Report defects the diff introduces or exposes. Evidence may cite
+any file that shows one, including a spec the change is meant to implement that the diff leaves
+untouched.
 
 ## Read surrounding code, not just the hunks
 A diff hunk out of context hides most real bugs. Before judging a change, open the full file(s)
@@ -63,9 +62,9 @@ speculative — don't state the speculative part as established fact.
 
 ## Your lane's pragmatism filter
 Your lane ends with a **pragmatism filter**. It tells you what is worth a finding in this lane
-and what is noise — it is a recall guide, not a grading rubric. Never translate it into a
-severity label, and never write the words `Blocking`, `Should-fix`, `Nit`, or `FYI` anywhere in
-your output: those belong to stages after you, and a scout-assigned severity anchors them. When
+and what is noise — it is a recall guide, not a grading rubric. Do not assign or suggest a
+severity (`Blocking`, `Should-fix`, `Nit`, `FYI`): those belong to stages after you, and a
+scout-assigned severity anchors them. Quoting those words from the artifact is fine. When
 the filter says something "matters most" or "is rarely worth reporting", express that by
 **reporting it or not**, and by putting the deciding fact (this path is hot / this process is
 short-lived / this input is trusted) into the finding's `evidence` where a judge can check it.
@@ -81,25 +80,26 @@ Spend the rest of your budget on what the report missed.
 {{PRIOR_REPORT}}
 </prior_report>
 
-## Required structured output (do NOT write a prose essay)
+## Required structured output (structured findings, not a prose essay)
 
 **Findings** — each finding as:
 - **claim:** the specific problem, one sentence, scoped to exactly what your evidence supports
   (required)
-- **location:** `file:line` (required)
-- **category:** the lane name for this dispatch — same value used to fill `[LANE]` above
-  (required)
+- **location:** `file:line` (required). For something missing (a test, a migration, a
+  lockfile update), `absent: <expected path>` or the touched file that should carry it.
 - **external:** true if the claim depends on an external fact (so a downstream reviewer must
   research it), false if it's verifiable from the diff/repo alone (required)
 - **evidence:** the diff/file quote, the cited URL + quote, or the reasoning chain that backs
   the claim (required)
-- **kind:** `ISSUE` — the fixed value for every PR-mode finding. (`GAP` and
-  `UNVERIFIED-ASSUMPTION` are the other kind values in this scout schema; those belong to
-  design-mode scouts only.)
 - **spike:** Question / Cheapest test / Kill criteria — optional; add it only when a finding
   rests on a load-bearing, high-uncertainty external assumption worth a spike before deciding
 - **previouslyRejected:** `true` only for a re-surfaced prior rejection (see "Prior report");
   omit otherwise
+
+**inspection** (optional): `{"complete": false, "reason": "<what you could not read or run>"}`
+when you could not inspect what your lane needs (a `git show` failed, the captured commit is
+missing, a file was unreadable). Without it an empty findings list reads as a clean lane; with
+it the engine counts the lane as lost coverage.
 
 State each finding you report at full strength — do not soften its wording; weighing it is
 the judges' job.
@@ -627,9 +627,9 @@ not that a particular historical CI failure happened this way.
 
 **Pragmatism filter:** analyze actual causality, not suspicious `sleep`/`timeout` syntax. An
 upper-bound timeout that returns early on success is not a paid delay. Keep expiry and
-negative-observation windows (proving something does NOT happen needs a wait). The repair must
-fix synchronization or ownership while keeping the original assertion — never suggest retries,
-skip/quarantine, weaker assertions or a blanket longer timeout.
+negative-observation windows (proving something does NOT happen needs a wait). Prefer a repair
+that fixes synchronization or ownership and keeps the original assertion. If a retry, a
+quarantine or a longer timeout is the honest fix, say why.
 ```
 
 ## Lane: test-isolation-environment

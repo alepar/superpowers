@@ -44,8 +44,9 @@ with a friction log invoked the roast, is appended to that log.
      non-responses as coverage loss (never silently dropped).
   2. If there are raw findings, number them (`id` = position) and dispatch one dedupe subagent
      (fable). It returns groups of ids; assemble the merged findings and split them into severe
-     (Blocking/Should-fix) and the remainder by running the engine's own `mergeGroup` and cap
-     code under node, not by hand. A raw finding no group claims is kept as a Nit, ranked last.
+     (Blocking/Should-fix) and the remainder. The result must equal what the engine's
+     `mergeGroup` and cap code compute; running that code under node is the reliable way. A raw
+     finding no group claims is kept as a Nit, ranked last.
      `config.remainderCap` (default 50) keeps the first N of the ranked Nit/FYI list and records
      the overflow as `beyondCap`. If dedupe fails twice, pass every raw finding to the reporter
      as a `not-verified:dedupe-failed` packet.
@@ -67,9 +68,9 @@ with a friction log invoked the roast, is appended to that log.
   4. Compute what the engine computes before the reporter — the coverage object (every field
      `{{COVERAGE_JSON}}` carries, including `lowCoverage`, `panelCappedTag`,
      `convergenceEligible`, `reviewReadiness`), the coverage line, the seat-agreement line, and each packet's
-     `defaultRoute` — by running the engine script's own helpers (`defaultRoute`,
-     `seatAgreementLine`, the coverage block) under node over the collected results, not by
-     hand. Persist the coverage object next to the report. A manual run without it writes
+     `defaultRoute`. These values must equal the engine's; running its helpers
+     (`defaultRoute`, `seatAgreementLine`, the coverage block) under node over the collected
+     results is the reliable way. A manual run without them writes
      `coverage: unavailable — manual run, no coverage object` and `[low coverage]` on the
      verdict, never an omitted line: the caller reads a missing line as a clean run.
   5. Dispatch one reporter subagent (fable) with the packets, the profile, the coverage values,
@@ -90,8 +91,8 @@ gets an explicit degraded literal, such as `coverage: unavailable — manual run
 object`; it is never omitted or left as a raw `{{TOKEN}}`.
 
 **The independence label is derived from the seats as actually invoked — never a fixed
-string.** The orchestrator renders `{{INDEPENDENCE}}` in the reporter prompt from the roster it
-dispatched (see "Prompt contract"): `same-family (<family>) — seat-differentiated panel` when
+string.** The orchestrator passes it as `args.independence`, rendered from the roster it
+dispatched, and the engine writes the report's `independence:` line from it: `same-family (<family>) — seat-differentiated panel` when
 every seat ran on one model family, `cross-family (<families>) — seat-differentiated panel`
 when the three seats span families, `partial (subagent scouts, inline verification)` for the
 hybrid rung, `none (inline)` for the degraded path — each followed by ` · rung: <rung>`.
@@ -106,31 +107,27 @@ carries fewer effective votes than it has members. Use a seat from a second mode
 one of the three where a harness offers one, and label it so.
 
 **Report header lines, in order:** `verdict:`, `mode:`/`iteration:`, `profile (assumed):`,
-`inputs:`, `delta vs prior:` (iterations ≥ 2 only), `coverage:`, `independence:`, and
-`seat-agreement:` — a panel-agreement summary (pairwise seat agreement, unanimity,
-leave-one-out ground vs. the reproduce/refute pair, and per-seat C/R/U counts) over the
-full panel/promoted-tier packets, printed immediately after `independence:` and omitted
-entirely when there are none — then `lane-yield:`, the engine's per-lane
-found/confirmed/unique/refuted counts (below). Every rung writes every applicable line; `delta vs prior:` is
-`<X> new confirmed (<xB> Blocking) · <Y> carried (<yB> Blocking) · <Z> resolved · <W> regressed
-(<wB> Blocking) · <P> punch-listed (open) · <U> unjudged (open) (<uB> Blocking)`, where
-`punch-listed (open)` counts prior confirmed findings on the caller's punch-listed list
-(`args.punchListed`) that this round did not re-surface, and `unjudged (open)` counts prior
-confirmed findings this round produced no current evidence about: neither is resolved. A prior
-finding is resolved only on current checked evidence, a `held: true` entry in a scout's
-`fixesChecked` or seat evidence on a current packet. The engine withholds `[converged]` while any
-prior Blocking is unjudged (open), and computes that count itself: the prior report's `[Blocking]`
-keys (its Confirmed findings, plus its `## Prior findings` entries still marked unjudged (open)),
-minus `held: true` fix checks, locations a current packet carries seat evidence on, and
-punch-listed keys. The reporter's delta term can raise that count but never lower it, so an
-omitted or misformatted term cannot converge. The engine renders the `coverage:` and `seat-agreement:` lines
-and re-applies the coverage-derived verdict qualifiers. The reporter copies the lines verbatim,
-and after it returns the engine overwrites the `super-roast verdict:`, `coverage:`,
-`independence:` and `seat-agreement:` lines with its own values anyway (inserting any that are
-missing), so a miscopied header line cannot reach the caller. It also inserts `lane-yield:` and
-tags each `## Confirmed findings` entry `[lanes: <a>, <b>]` with the lanes of every finding at
-that location (before any `[fix-regression]` tag). Its entry rewrites (lane and
-`[fix-regression]` tags, preExisting → FYI) touch only `## Confirmed findings` lines.
+`inputs:`, `delta vs prior:` (iterations ≥ 2 only), `coverage:`, `reporter coverage:` (when the
+reporter stated a source limit), `scope:`, `independence:`, and `seat-agreement:` — a
+panel-agreement summary (pairwise seat agreement, unanimity, leave-one-out ground vs. the
+reproduce/refute pair, and per-seat C/R/U counts) over the full panel/promoted-tier packets,
+omitted entirely when there are none — then `lane-yield:`, the engine's per-lane
+found/confirmed/unique/refuted counts (below). Every rung writes every applicable line. The
+`delta vs prior:` grammar and its terms are defined once, in `./reporter-prompt.md` (Step 3 and
+the Step 6 template). A prior finding is resolved only on current checked evidence, a
+`held: true` entry in a scout's `fixesChecked` or seat evidence on a current packet. The engine
+withholds `[converged]` while any prior Blocking is unjudged (open), and computes that count
+itself: the prior report's `[Blocking]` keys (its Confirmed findings, plus its `## Prior findings`
+entries whose line ends `(unjudged (open))`), minus `held: true` fix checks, locations a current
+packet carries seat evidence on, and punch-listed keys. The reporter's delta term can raise that
+count but never lower it, so an omitted or misformatted term cannot converge. The reporter writes
+the verdict, `mode:`, `profile (assumed):`, `inputs:`, `delta vs prior:` and an optional
+`reporter coverage:` line; after it returns the engine writes the `super-roast verdict:`,
+`coverage:`, `scope:`, `independence:`, `seat-agreement:` and `lane-yield:` lines from its own
+values, overwriting or inserting them. It also tags each `## Confirmed findings` entry
+`[lanes: <a>, <b>]` with the lanes of every finding at that location (before any
+`[fix-regression]` tag). Its entry rewrites (lane and `[fix-regression]` tags, preExisting → FYI)
+touch only `## Confirmed findings` lines.
 
 **Lane attribution** measures which lanes earn their cost. Each merged finding's `lanes` is
 stripped before the seats judge, and both outputs are computed after judging. Per lane:
@@ -172,7 +169,7 @@ inserted value is never re-scanned for later tokens):
 | `prompts.dedupe` | `{{FINDINGS_JSON}}` (the raw findings, each with an `id` — its position — which the deduper's groups refer to) |
 | `prompts.seats.reproduce` / `.refute` / `.ground` | `{{FINDING_JSON}}` (without `suggestedSeverity` / `previouslyRejected` — judges rate blind) |
 | `prompts.seatsSafe.<seat>` (optional) | `{{FINDING_JSON}}` — the seat's static-review wording (artifact presented as text to analyse, no adversarial verbs, same method and output contract), used for the one re-dispatch of a seat that returned nothing; absent, the re-dispatch repeats `prompts.seats.<seat>` |
-| `prompts.reporter` | `{{PACKETS_JSON}}`, `{{PROFILE}}`, `{{PRIOR_REPORT}}`, `{{PUNCH_LISTED}}` (`args.punchListed`: the prior round's punch-listed keys, one `[SEV] <location>` per line, or empty), `{{FIXES_CHECKED}}` (every scout's `fixesChecked` entries, each `{prior, held, evidence, lane}`, or `[]`), `{{COVERAGE_JSON}}`, `{{COVERAGE_LINE}}`, `{{SEAT_AGREEMENT}}`, `{{MODE}}`, `{{ITERATION}}`, `{{INPUTS}}` — plus `{{INDEPENDENCE}}`, which the **orchestrator** renders before the script runs (the script never sees model families; the orchestrator chose them), from the seat roster as actually configured: `same-family (<family>) — seat-differentiated panel`, `cross-family (<families>) — seat-differentiated panel`, `partial (subagent scouts, inline verification)`, or `none (inline)`, followed by ` · rung: <rung>`. Left unrendered, the literal token reaches the report — visibly wrong, which is the intended failure over a silently wrong family. The orchestrator also passes the same rendered string as `args.independence`, which the engine's fallback report uses if the reporter fails (it falls back to reading the rendered prompt only when the arg is absent) |
+| `prompts.reporter` | `{{PACKETS_JSON}}`, `{{PROFILE}}`, `{{PRIOR_REPORT}}`, `{{PUNCH_LISTED}}` (`args.punchListed`: the prior round's punch-listed keys, one `[SEV] <location>` per line, or empty), `{{FIXES_CHECKED}}` (every scout's `fixesChecked` entries, each `{prior, held, evidence, lane}`, or `[]`), `{{COVERAGE_JSON}}`, `{{MODE}}`, `{{ITERATION}}`, `{{INPUTS}}`. The reporter writes no `independence:` line: the **orchestrator** passes `args.independence` (the script never sees model families; the orchestrator chose them), rendered from the seat roster as actually configured: `same-family (<family>) — seat-differentiated panel`, `cross-family (<families>) — seat-differentiated panel`, `partial (subagent scouts, inline verification)`, or `none (inline)`, followed by ` · rung: <rung>`. The engine writes the line from it on both report paths; without it the line reads `unknown — args.independence not supplied` |
 
 **`prompts.scoutDomainTemplate` is why design-mode domain scouts work at all.** Domain names are
 open-ended free text produced by triage **at runtime**, but `args.prompts` is assembled by the
@@ -210,18 +207,20 @@ loop's cap tripped passes `post-cap audit`), and `args.inputs` (the spec paths, 
 `{{COVERAGE_JSON}}` carries the coverage object the script computes **before** the reporter
 call — scout dispatch/dead counts, `unknownLanes`, `domainsDropped`, the raw→deduped funnel,
 `dedupeOrphans`, `beyondCap`, `beyondPanelCap`, `dedupeDead`, panel/spot/promoted counts,
-`judgeLost`, `spotLost`, `laneYield`, and the qualifier inputs `lowCoverage`, `panelCappedTag`,
+`judgeLost`, `spotLost`, `laneYield`, `scoutsLimited`, and the qualifier inputs `lowCoverage`, `panelCappedTag`,
 `emptyLateRound`, `convergenceEligible`, and `reviewReadiness`. `emptyLateRound` describes a
 late round with every scout alive and zero raw findings; it does not establish source readiness.
 `convergenceEligible` additionally requires affirmative `reviewReadiness` and no panel cap.
 A late round has a nonempty prior report and an iteration number ≥ 2 or the exact label
 `post-cap audit`; iteration 1 stays ineligible even if reconstructed args carry a prior report.
 The engine preserves a reporter-added `[low coverage]` on every round. Only panel-tier seat losses, a lost judge dispatch, a dead triage, scout
-or dedupe set `lowCoverage`; a lost Nit spot check is counted (`spotLost`) and does not. `{{COVERAGE_LINE}}` and `{{SEAT_AGREEMENT}}` are the
-engine-rendered header lines (the latter empty when no full panel exists). Each packet in
+or dedupe set `lowCoverage`, and so does a scout that returned `inspection.complete: false`
+(listed in `scoutsLimited` and on the coverage line); a lost Nit spot check is counted
+(`spotLost`) and does not. Each packet in
 `{{PACKETS_JSON}}` is `{finding, votes, tier, valid, preExisting, defaultRoute}` (`preExisting`
 only on judged packets). `tier` is `panel`, `spot`, `promoted`, `beyond-cap`, `dedupe-failed` or
-`judge-lost`. A merged finding also carries `lanes` (every member's `category`), which the
+`judge-lost`. Each finding's `category` is the dispatching scout's lane, stamped by the engine
+(scouts do not return it). A merged finding also carries `lanes` (every member's `category`), which the
 engine strips before the seats see it. `defaultRoute` is one of `confirmed`, `rejected`, `unverified-nit`,
 `not-verified` (beyond the panel cap), `not-verified:dedupe-failed` (dedupe died; the raw finding
 passes through unjudged), `not-verified:judge-lost` (its judge dispatch threw),
@@ -285,16 +284,19 @@ export const meta = {
 
 const SEVERE = ['Blocking', 'Should-fix']
 const SEV = ['Blocking', 'Should-fix', 'Nit', 'FYI']
+// No category: the engine stamps each finding with the dispatching scout's lane.
 const FINDING_PROPS = {
-  claim:{type:'string'}, location:{type:'string'}, category:{type:'string'}, external:{type:'boolean'},
-  kind:{enum:['GAP','UNVERIFIED-ASSUMPTION','ISSUE']}, evidence:{type:'string'}, spike:{type:'string'},
+  claim:{type:'string'}, location:{type:'string'}, external:{type:'boolean'},
+  kind:{enum:['GAP','UNVERIFIED-ASSUMPTION']}, evidence:{type:'string'}, spike:{type:'string'},
   previouslyRejected:{type:'boolean'},
 }
 // fixesChecked: the regression scout's per-prior-finding check, the only evidence that resolves one.
+// inspection: a scout that could not read what its lane needs says so; the engine counts it as lost coverage.
 const FINDINGS = { type:'object', properties:{ findings:{ type:'array', items:{ type:'object', properties:FINDING_PROPS,
-  required:['claim','location','category','external','evidence'] } },
+  required:['claim','location','external','evidence'] } },
   fixesChecked:{ type:'array', items:{ type:'object', properties:{ prior:{type:'string'}, held:{type:'boolean'}, evidence:{type:'string'} },
-  required:['prior','held','evidence'] } } }, required:['findings'] }
+  required:['prior','held','evidence'] } },
+  inspection:{ type:'object', properties:{ complete:{type:'boolean'}, reason:{type:'string'} }, required:['complete'] } }, required:['findings'] }
 // Dedupe returns groups of raw-finding ids, not rewritten findings; the engine assembles each merged
 // finding from its members, so no claim, location or evidence is lost in transcription.
 const GROUPS = { type:'object', properties:{ groups:{ type:'array', items:{ type:'object', properties:{
@@ -431,6 +433,9 @@ const scoutNames = [...coreNames, ...extraNames]
 const scoutResults = [...coreResults, ...extraResults]
 const deadScouts = scoutNames.filter((_, i) => !scoutResults[i])
 const scoutsDead = deadScouts.length
+// A scout that returned but reports incomplete inspection is lost coverage, like a dead one.
+const limitedScouts = scoutNames.flatMap((n, i) => scoutResults[i]?.inspection?.complete === false ? [`${n} (${scoutResults[i].inspection.reason || 'no reason given'})`] : [])
+if (limitedScouts.length) log(`scouts: inspection incomplete: ${limitedScouts.join('; ')}`)
 // category is stamped with the dispatching scout's name: lane attribution and keepsSeverity
 // must not rest on a model-reported string.
 const scouted = scoutResults.flatMap((r, i) => (r?.findings ?? []).map(f => ({ ...f, category: scoutNames[i] })))
@@ -529,6 +534,12 @@ const isFixRegression = f => lanesOf(f).includes('regression') && !punchedLocs.h
 // value per key stays deterministic. The re-dispatch uses `prompts.seatsSafe[name]` when supplied
 // (static-review wording, same method and contract), so a content-policy refusal is not simply
 // repeated.
+// An UNVERIFIED vote whose evidence starts `precondition:` checked nothing (the seat could not read
+// the source): it counts as a lost seat, so the panel escalates and coverage records the loss.
+const checkedVote = v => {
+  if (v?.verdict === 'UNVERIFIED' && /^\s*precondition:/i.test(v.evidence ?? '')) { log(`judges: precondition failed: ${v.evidence}`); return null }
+  return v
+}
 async function seat(f, name, site, idx) {
   const stubKey = `seat:${name}:${site}`
   const vars = { '{{FINDING_JSON}}': JSON.stringify(blind(f)) }
@@ -536,8 +547,8 @@ async function seat(f, name, site, idx) {
   const second = prompts.seatsSafe?.[name] ? fill(prompts.seatsSafe[name], vars) : first
   const label = site === 'spot' ? `spot#${idx}` : `judge:${name}#${idx}`
   const role = site === 'spot' ? 'spot' : 'judge'
-  return (await agent(pick(first, stubKey), opts(role, label, 'Judge', VERDICT, 'judge')))
-    ?? (await agent(pick(second, stubKey), opts(role, label, 'Judge', VERDICT, 'judge')))
+  return checkedVote(await agent(pick(first, stubKey), opts(role, label, 'Judge', VERDICT, 'judge')))
+    ?? checkedVote(await agent(pick(second, stubKey), opts(role, label, 'Judge', VERDICT, 'judge')))
 }
 // Votes are positional [reproduce, refute, ground]. A promoted panel reuses the spot check's refute
 // verdict, so it dispatches only reproduce and ground.
@@ -630,7 +641,7 @@ const panelJudged = judged.filter(isPanelTier)
 const totalSeats = panelJudged.reduce((a, j) => a + j.votes.length, 0)
 const validSeats = panelJudged.reduce((a, j) => a + j.votes.filter(Boolean).length, 0)
 const spotLost = judged.filter(j => j.tier === 'spot' && !j.votes[0]).length
-const lowCoverage = triageDead || scoutsDead > 0 || dedupeDead || judgeLost > 0 || validSeats < totalSeats
+const lowCoverage = triageDead || scoutsDead > 0 || limitedScouts.length > 0 || dedupeDead || judgeLost > 0 || validSeats < totalSeats
 const panelCappedTag = beyondPanelCap.length ? `[panel-capped: ${beyondPanelCap.length} unverified]` : ''
 // Source readiness is supplied evidence, independent of stage completion. Missing or malformed
 // input is unknown; neither successful scouts nor empty candidates establish source readiness.
@@ -648,7 +659,7 @@ const lateRound = String(priorReport).trim() !== '' &&
 const emptyLateRound = lateRound && raw.length === 0 && !lowCoverage
 const coverage = {
   triageDead,
-  scoutsDispatched: scoutNames.length, scoutsDead, unknownLanes, domainsDropped,
+  scoutsDispatched: scoutNames.length, scoutsDead, scoutsLimited: limitedScouts, unknownLanes, domainsDropped,
   rawFindings: raw.length, dedupedFindings: deduped.length, dedupeOrphans, beyondCap,
   beyondPanelCap: beyondPanelCap.length, dedupeDead,
   panelCount: judged.filter(j => j.tier === 'panel').length,
@@ -660,7 +671,7 @@ const coverage = {
   convergenceEligible: lateRound && sourceReady && !lowCoverage && !panelCappedTag,
 }
 const coverageLine = [
-  `coverage: scouts ${scoutNames.length - scoutsDead}/${scoutNames.length} (${scoutNames.join(', ')})${scoutsDead ? ` — dead: ${deadScouts.join(', ')}` : ''}`,
+  `coverage: scouts ${scoutNames.length - scoutsDead}/${scoutNames.length} (${scoutNames.join(', ')})${scoutsDead ? ` — dead: ${deadScouts.join(', ')}` : ''}${limitedScouts.length ? ` — inspection incomplete: ${limitedScouts.join('; ')}` : ''}`,
   ...(triageDead ? ['triage failed (core roster only)'] : []),
   ...(unknownLanes.length ? [`unknown lanes ignored: ${unknownLanes.join(', ')}`] : []),
   ...(domainsDropped.length ? [`domains dropped: ${domainsDropped.join(', ')}`] : []),
@@ -690,8 +701,6 @@ const reporterPrompt = fill(prompts.reporter, {
   '{{PUNCH_LISTED}}': punchListed,
   '{{FIXES_CHECKED}}': JSON.stringify(fixesChecked),
   '{{COVERAGE_JSON}}': JSON.stringify(coverage),
-  '{{COVERAGE_LINE}}': coverageLine,
-  '{{SEAT_AGREEMENT}}': seatAgreement,
   // Report-header facts the reporter cannot derive from packets — supplied, not guessed.
   '{{MODE}}': mode,
   '{{ITERATION}}': iterationLabel,
@@ -700,8 +709,8 @@ const reporterPrompt = fill(prompts.reporter, {
 const reporterOnce = () => agent(pick(reporterPrompt, 'reporter'), opts('reporter', 'reporter', 'Report', REPORT))
 const rep = (await reporterOnce()) ?? (await reporterOnce())
 
-const indepRaw = independence ?? (String(prompts.reporter).match(/^independence: (.+)$/m) ?? [])[1]
-const indep = indepRaw && !indepRaw.includes('{{') ? indepRaw : undefined   // an unrendered token is not a roster
+// args.independence is the one source; without it the line says so rather than guessing a family.
+const indep = independence && !String(independence).includes('{{') ? independence : 'unknown — args.independence not supplied'
 const escalationLine = p => `${p.finding.location} — ${p.finding.claim} (${p.defaultRoute.slice('escalate:'.length)})`
 const engineEscalated = packets.filter(p => p.defaultRoute.startsWith('escalate:'))
 const pipelineLossLine = p => `- [${p.finding.suggestedSeverity ? `suggested ${p.finding.suggestedSeverity}` : 'unrated'}] ${p.finding.location} — ${p.finding.claim} (${p.defaultRoute === 'not-verified:judge-lost' ? 'judge lost' : 'dedupe failed'})`
@@ -714,6 +723,25 @@ const outOfScopeLines = droppedOutOfScope.length
 
 // Reporter dead on both tries: render a minimal report from the default routes instead of
 // returning an empty one. Always [low coverage]; seat severities, no profile conditioning.
+// On a late round it carries the prior's tracked entries forward, so the next round's prior still
+// holds every unjudged Blocking, and writes a delta line from engine counts: a confirmed
+// fix-regression counts as regressed, another confirmed packet at a prior location as carried.
+const priorCarried = []
+function fallbackDelta() {
+  const confirmed = packets.filter(p => p.defaultRoute === 'confirmed')
+  const priorLocs = new Set(priorEntries.map(e => e.loc))
+  const isB = p => !demoted(p) && p.votes.some(v => v?.verdict === 'CONFIRM' && v.severity === 'Blocking')
+  const regressed = confirmed.filter(p => isFixRegression(p.finding))
+  const rest = confirmed.filter(p => !isFixRegression(p.finding))
+  const fresh = rest.filter(p => !priorLocs.has(p.finding.location)), carried = rest.filter(p => priorLocs.has(p.finding.location))
+  for (const e of priorEntries) {
+    if (judgedLocs.has(e.loc)) continue
+    priorCarried.push({ ...e, status: heldLocs.has(e.loc) ? 'resolved' : punchedLocs.has(e.loc) ? 'punch-listed (open)' : 'unjudged (open)' })
+  }
+  const n = st => priorCarried.filter(e => e.status === st)
+  const unj = n('unjudged (open)')
+  return `delta vs prior: ${fresh.length} new confirmed (${fresh.filter(isB).length} Blocking) · ${carried.length} carried (${carried.filter(isB).length} Blocking) · ${n('resolved').length} resolved · ${regressed.length} regressed (${regressed.filter(isB).length} Blocking) · ${n('punch-listed (open)').length} punch-listed (open) · ${unj.length} unjudged (open) (${unj.filter(e => e.sev === 'Blocking').length} Blocking)`
+}
 function fallbackReport() {
   const of = r => packets.filter(p => p.defaultRoute === r)
   const seatSev = p => demoted(p) ? 'FYI' : SEV[Math.min(...p.votes.filter(v => v?.verdict === 'CONFIRM').map(v => SEV.indexOf(v.severity)))]
@@ -728,9 +756,10 @@ function fallbackReport() {
     `mode: ${mode}        iteration: ${iterationLabel}`,
     `profile (assumed): ${profile ?? 'not supplied'} — NOT applied: the reporter failed; severities are raw seat severities and routes are the engine defaults`,
     `inputs: ${inputs || 'not supplied'}`,
+    ...(lateRound ? [fallbackDelta()] : []),
     coverageLine,
     ...(scopeLine ? [scopeLine] : []),
-    `independence: ${indep ?? 'unknown — reporter failed'}`,
+    `independence: ${indep}`,
     ...(seatAgreement ? [seatAgreement] : []),
     laneYieldLine,
     ...section('## Confirmed findings', confirmed.map(p => line(p, seatSev(p), true))),
@@ -740,6 +769,7 @@ function fallbackReport() {
     ...section('## Rejected (with reason)', of('rejected').map(p => `${line(p, 'rejected')} — 2-of-3 REJECT`)),
     ...section('## Unverified nits (spot-checked)', [...nits.map(p => line(p, 'Nit/FYI')), ...lostSpots.map(p => `${line(p, 'Nit/FYI')} (spot check lost)`)]),
     ...section('## Escalations (need human)', escalations.map(e => `- ${e}`)),
+    ...(lateRound ? section('## Prior findings (no current packet)', priorCarried.map(e => `- [${e.sev}] ${e.loc} — ${e.claim} (${e.status})`)) : []),
     ...outOfScopeLines,
   ].join('\n')
   return { verdict, reportMarkdown, confirmedCount: confirmed.length, escalations }
@@ -749,15 +779,20 @@ function fallbackReport() {
 // prior report's `[Blocking]` Confirmed entries plus its `## Prior findings` Blocking entries still
 // marked unjudged (open), minus `held: true` fix checks, locations a current packet carries seat
 // evidence on, and punch-listed keys. Matched on location.
-const priorBlockingLocs = new Set()
+// A Prior findings entry's status is the last thing on its line, as findings-ledger reads it too.
+const UNJUDGED_END = /\(unjudged \(open\)\)\s*$/
+// The prior report's tracked entries: its Confirmed findings and its Prior findings still unjudged.
+const priorEntries = []
 {
   let section = ''
   for (const l of String(priorReport).split('\n')) {
     if (l.startsWith('## ')) { section = l; continue }
-    const m = l.match(/^- \[Blocking\] (.+?) — /)
-    if (m && (section.startsWith('## Confirmed findings') || (section.startsWith('## Prior findings') && l.includes('(unjudged (open))')))) priorBlockingLocs.add(m[1])
+    const m = l.match(/^- \[(Blocking|Should-fix|Nit|FYI)\] (.+?) — (.*)$/)
+    if (m && (section.startsWith('## Confirmed findings') || (section.startsWith('## Prior findings') && UNJUDGED_END.test(l))))
+      priorEntries.push({ sev: m[1], loc: m[2], claim: m[3].replace(UNJUDGED_END, '').replace(/\s*\[(lanes: [^\]]*|fix-regression)\]/g, '').trim() })
   }
 }
+const priorBlockingLocs = new Set(priorEntries.filter(e => e.sev === 'Blocking').map(e => e.loc))
 const heldLocs = new Set(fixesChecked.filter(c => c.held === true).map(c => locOf(c.prior)))
 const judgedLocs = new Set(packets.filter(p => p.valid > 0).map(p => p.finding.location))
 // A prior Blocking located out of scope is not held against this round.
@@ -772,11 +807,17 @@ function enforce(rep) {
   let lines = String(rep.reportMarkdown ?? '').split('\n')
   // Preserve a coverage limitation supplied on either reporter verdict path before overwriting.
   const headerVerdict = lines.find(l => l.startsWith('super-roast verdict:')) ?? ''
-  const reporterLow = headerVerdict.includes('[low coverage]')
+  const reporterLow = headerVerdict.includes('[low coverage]') || lines.some(l => /^reporter coverage:\s*\S/.test(l))
   const reporterReadinessIncomplete = headerVerdict.includes('[review readiness incomplete]')
   const firstSection = lines.findIndex(l => l.startsWith('## '))
-  const reporterCoverage = lines.slice(0, firstSection < 0 ? undefined : firstSection)
-    .filter(l => l.startsWith('coverage:') && l !== coverageLine).map(l => l.slice('coverage:'.length).trimStart())
+  // The reporter states source limits on a `reporter coverage:` line; a differing `coverage:` line
+  // it wrote anyway is kept the same way. Both merge into one engine-placed line.
+  const headLines = lines.slice(0, firstSection < 0 ? undefined : firstSection)
+  const reporterCoverage = [
+    ...headLines.filter(l => l.startsWith('coverage:') && l !== coverageLine).map(l => l.slice('coverage:'.length).trimStart()),
+    ...headLines.filter(l => l.startsWith('reporter coverage:')).map(l => l.slice('reporter coverage:'.length).trimStart()),
+  ].filter(Boolean)
+  lines = lines.filter((l, i) => !(i < (firstSection < 0 ? lines.length : firstSection) && l.startsWith('reporter coverage:')))
   // A prior Blocking the round produced no evidence about is not a fixed one: no convergence. The
   // engine's count is the floor; the reporter's delta term can only raise it.
   const deltaLine = lines.slice(0, firstSection < 0 ? undefined : firstSection).find(l => l.startsWith('delta vs prior:')) ?? ''
@@ -785,7 +826,7 @@ function enforce(rep) {
   let priorSection = false
   const reporterOutOfScope = lines.filter(l => {
     if (l.startsWith('## ')) priorSection = l.startsWith('## Prior findings')
-    const m = priorSection && l.includes('(unjudged (open))') && l.match(/^- \[Blocking\] (.+?) — /)
+    const m = priorSection && UNJUDGED_END.test(l) && l.match(/^- \[Blocking\] (.+?) — /)
     return m && outOfScope(m[1])
   }).length
   const reporterUnjudged = Math.max(0, Number((deltaLine.match(/(\d+) unjudged \(open\) \((\d+) Blocking\)/) ?? [])[2] ?? 0) - reporterOutOfScope)
@@ -849,7 +890,7 @@ function enforce(rep) {
   // Keep reporter source limitations attributed separately from the authoritative stage metrics.
   if (reporterCoverage.length) put('reporter coverage:', `reporter coverage: ${reporterCoverage.join(' | ')}`, ['coverage:'])
   if (scopeLine) put('scope:', scopeLine, ['reporter coverage:', 'coverage:'])
-  if (indep) put('independence:', `independence: ${indep}`, ['coverage:'])
+  put('independence:', `independence: ${indep}`, ['scope:', 'reporter coverage:', 'coverage:'])
   put('seat-agreement:', seatAgreement || null, ['independence:', 'coverage:'])
   put('lane-yield', laneYieldLine, ['seat-agreement:', 'independence:', 'coverage:'])
   // Escalate routes are final: any the reporter omitted are appended.
@@ -1032,6 +1073,8 @@ should cover, beyond the canonical topology and the two variants above:
 | fix-regression | round 2: a `regression` scout finding and a core finding, both confirmed; the reporter returns plain entry lines | only the regression entry ends `[fix-regression]`; `fixRegressions` names it; seat prompts carry no `lanes` |
 | punch-listed regression | round 2: two `regression` findings, one at a `punchListed` key's location; the reporter also lists one under `## Prior findings` | only the other entry ends `[fix-regression]` and only it is in `fixRegressions`; the `## Prior findings` line is unchanged |
 | review scope | round 1 with `args.scope`: findings at a `**/*.log` path and a run record + vendored path, plus findings at a kept run spec, a mixed in-scope/out-of-scope location and a location naming no path; a dead reporter variant; round 2 whose prior report's only Blocking is at an out-of-scope path and whose reporter counts it `unjudged (open)` | the two out-of-scope findings reach no dedupe or seat prompt and appear only as `- [out-of-scope (dropped)] <location> — <claim> [lanes: <lane>]` under `## Out of scope (dropped — not counted)` (both report paths); raw funnel and lane yield exclude them; `scope:` header line before the first section; round 2 converges with a `scope:` enforcement entry |
+| inspection incomplete | a scout returns `inspection: {complete: false, reason}` and no findings | `lowCoverage` true, `coverage.scoutsLimited` names it with the reason, the coverage line says `inspection incomplete`, never `[converged]` |
+| fallback carry-forward | round 2, the prior report lists Confirmed `[Blocking]` and `[Should-fix]` entries and an unjudged Prior findings entry; the reporter fails | the fallback report has a `delta vs prior:` line and a `## Prior findings (no current packet)` section listing each entry `(unjudged (open))`; with that report as the next round's prior, the engine still withholds `[converged]` until a `held: true` fix check covers the Blocking |
 | lane attribution | two lanes flag one location; a merged group; a REJECTed panel; a dead scout; a dead reporter | each Confirmed entry carries the union of its location's lanes; a shared finding counts confirmed but not unique; the rejected lane counts refuted; `<lane> dead`; the fallback report tags Confirmed entries only; agent count unchanged |
 
 `tests/super-roast/test-assemble-args.sh` runs the assembled round-1/round-2 PR and round-1
@@ -1220,7 +1263,7 @@ super-design integration direction. These confirmed findings are **knowingly not
 | Confirmed finding (design run) | Status | Why |
 |---|---|---|
 | §6 — floor 3 ("violation of the artifact's own stated core purpose") can't be applied: the reporter never receives the artifact or its stated purpose | **Deferred** | Fixing it means handing the full artifact to the reporter, changing what the gate stage reads and its cost profile. Needs its own design pass, not a patch in a consistency wave. |
-| §3 — design-mode `spike` recommendations survive dedupe and the schema, then have no report section | **Deferred** | The data path exists end-to-end (`FINDINGS` carries `spike` and the engine's group merge keeps it); only the report template lacks a slot. Adding a section is cheap but changes the byte-identical template shared with SKILL.md, so it is queued as its own change. |
+| §3 — design-mode `spike` recommendations survive dedupe and the schema, then have no report section | **Deferred** | The data path exists end-to-end (`FINDINGS` carries `spike` and the engine's group merge keeps it); only the report template lacks a slot. Adding a section is cheap but changes the report template in `reporter-prompt.md`, so it is queued as its own change. |
 | §5 — an under-graded severe finding is spot-checked only by the refute seat, whose job is to kill findings | **Accepted** | The promotion rule (a spot check returning CONFIRM at Blocking/Should-fix escalates to a full panel) is the deliberate mitigation. It is one-sided by construction, and that residual is the price of the tiering. |
 | §7 — the iteration cap (`config.iterationCap`, default 3) depends on the caller handing back the prior report; nothing discovers existing `-roast-N.md` files | **Accepted** | `super-design` owns the loop and its iteration state (see `skills/super-design/SKILL.md` §Adversarial Review Loop). super-roast stays report-only; `args.iteration` is caller-supplied by contract. |
 | §1 — in PR mode the report is written into the working tree, which PR-mode inputs include, so a re-roast can review its own prior report | **Deferred** | Real, but only bites from iteration 2 onward and is avoided in practice by committing the report before re-roasting. A proper fix (excluding `docs/superpowers/reviews/` from PR inputs) belongs with the pre-flight input spec. |

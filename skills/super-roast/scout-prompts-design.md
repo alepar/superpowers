@@ -9,8 +9,8 @@ triage prompt). The scout works in isolated context and must never have authored
 Build each scout's full prompt as: **shared core** below, with the `[LENS]` marker replaced
 by that lens's block (from the list further down), the `[ITERATION_STANCE]` and
 `[RECALL_POLICY]` markers replaced by the round-matched blocks (see "Iteration stance",
-directly after the shared core — assembled by round, not fixed), and the `category` field's
-lens name in the output contract filled with the same lens name used for `[LENS]`. This is the assembly
+directly after the shared core — assembled by round, not fixed). The engine records each
+finding's lens from the dispatch, so scouts do not return one. This is the assembly
 that produces the distinct per-lens strings living at `args.prompts.scouts['<lens>']`; this
 file documents how each is assembled and stays the source of truth if a lens block needs to
 change.
@@ -24,12 +24,11 @@ prove it.** Find the strongest objections, not the polite ones. [ITERATION_STANC
 ## Spec to review
 [SPEC_FILE_PATH — read it]
 
-## Scope (review only the named spec)
-Review **only** the spec file named above — that is your artifact under review. You may open
-other files (a referenced prior/successor spec, a linked doc) solely to understand it, but a
-finding whose evidence cites any file other than the named spec is out of scope: drop it, don't
-report it. This exists because scouts have wandered to an adjacent spec in the same directory
-and verified findings against the wrong artifact.
+## Scope (review the named spec)
+The spec file named above is your artifact under review. Findings are about it. Evidence may
+cite other files (code, a referenced prior/successor spec, a linked doc) to show it is wrong,
+but don't review or verify against an adjacent spec instead: scouts have wandered to one in the
+same directory and judged the wrong artifact.
 
 ## Caller context (what it must satisfy), if any
 [REQUIREMENTS / EPIC]
@@ -64,10 +63,10 @@ Spend the rest of your budget on what the report missed.
 {{PRIOR_REPORT}}
 </prior_report>
 
-## Required structured output (do NOT write a prose essay)
+## Required structured output (structured findings, not a prose essay)
 
-Findings, and nothing else (the regression lens also returns `fixesChecked`, as its block
-says) — there is no free-text section, so anything you write outside a finding is discarded. In particular, a load-bearing assumption the design silently takes for
+Findings, plus the optional `inspection` note below (the regression lens also returns
+`fixesChecked`, as its block says) — there is no free-text section, so anything you write outside a finding is discarded. In particular, a load-bearing assumption the design silently takes for
 granted is not a preamble: it is a finding of kind `UNVERIFIED-ASSUMPTION`, whose `evidence`
 names the spec text that leans on it and says what would have to be true.
 
@@ -75,21 +74,21 @@ names the spec text that leans on it and says what would have to be true.
 - **claim:** the specific problem, one sentence, scoped to exactly what your evidence
   supports (required)
 - **location:** where in the spec (section/quote) — or "absent" for a gap (required)
-- **category:** the lens name for this dispatch — same value used to fill `[LENS]` above
-  (required)
 - **external:** true if the claim depends on an external fact (so a judge must research
   it), false if it's verifiable from the spec text alone (required)
 - **evidence:** the spec quote, the cited URL + quote, or the reasoning chain that backs
   the claim (required)
 - **kind:** `GAP` (unaddressed by the spec) or `UNVERIFIED-ASSUMPTION` (the design leans on
   something unverified) — optional; set it whenever the finding is one of these two.
-  (`ISSUE` is a third kind value used elsewhere in this scout schema; design-mode scouts
-  only ever use `GAP` or `UNVERIFIED-ASSUMPTION`.)
 - **spike:** Question / Cheapest test / Kill criteria — optional; add it only for an
   UNVERIFIED-ASSUMPTION that is both high-importance (load-bearing) and high-uncertainty
   (little evidence either way)
 - **previouslyRejected:** `true` only for a re-surfaced prior rejection (see "Prior report");
   omit otherwise
+
+**inspection** (optional): `{"complete": false, "reason": "<what you could not read>"}` when you
+could not read what your lens needs (the spec or a file it depends on). Without it an empty
+findings list reads as a clean lens; with it the engine counts the lens as lost coverage.
 
 State each finding you report at full strength — do not soften its wording; weighing it is
 the judges' job.
@@ -228,8 +227,8 @@ recorded baselines).
 ## Lens: domain:\<name\> — the `scoutDomainTemplate`
 
 ```
-You are a {{DOMAIN}} expert. FIRST use web search to pull the typical failure modes and
-load-bearing assumptions for {{DOMAIN}} designs, THEN test this spec against them.
+You are a {{DOMAIN}} expert. Ground the typical failure modes and load-bearing assumptions of
+{{DOMAIN}} designs (web research where your memory is thin), then test this spec against them.
 ```
 
 Unlike every other lens, this one is **not** pre-assembled into `args.prompts.scouts`. Domain
@@ -239,4 +238,4 @@ for a domain it has not seen yet. Instead, the orchestrator assembles the shared
 block substituted for `[LENS]`, leaves the `{{DOMAIN}}` tokens **unsubstituted**, and passes the
 result as the single string **`args.prompts.scoutDomainTemplate`**. The engine fills `{{DOMAIN}}`
 (and `{{PRIOR_REPORT}}`) once per triaged domain — see `./super-roast-workflow.md`'s prompt
-contract. Fill `category` with the full `domain:<name>` label for these scouts.
+contract. The engine records these scouts' lens as the full `domain:<name>` label.

@@ -136,12 +136,6 @@ function replaceAll(block, marker, value, where) {
   if (!block.includes(marker)) drift(`${where}: marker ${marker} missing`)
   return block.split(marker).join(value)
 }
-// The output contract's category bullet names the lane/lens; fill it with this dispatch's name.
-function fillCategory(block, name, noun, where) {
-  const re = /- \*\*category:\*\*[^\n]*(\n {2,}[^\n]*)*/
-  if (!re.test(block)) drift(`${where}: category bullet not found`)
-  return block.replace(re, () => `- **category:** \`${name}\` — this dispatch's ${noun} name, verbatim (required)`)
-}
 const MARKERS = ['[LANE]', '[LENS]', '[ITERATION_STANCE]', '[RECALL_POLICY]', '[SEAT PROCEDURE]', '[SPEC_FILE_PATH', '[REQUIREMENTS / EPIC]', '[DIFF FILE LIST']
 function assertClean(text, where) {
   const left = MARKERS.filter(m => text.includes(m))
@@ -250,10 +244,10 @@ const excludedNote = excluded.length ? `\nOut of review scope (not in the diff; 
 // Every PR scout and seat sees the rule the engine enforces, so no effort goes to a finding it drops.
 const scopeRule = `\nReview scope: a finding located only on a path matching ${scopeArgs.exclude.join(', ')} (unless it also matches ${scopeArgs.keep.join(', ')}) is out of scope and the engine drops it.`
 const sourceInput = (source
-  ? `Captured source: base ${source.base}, head ${source.head}. Read source with \`git -C ${shell(source.repo)} show ${source.head}:<path>\`; all diffs use \`${diffCmd}\`.`
+  ? `Captured source: base ${source.base}, head ${source.head}. Read source at the captured head, for example with \`git -C ${shell(source.repo)} show ${source.head}:<path>\`; all diffs use \`${diffCmd}\`, which leaves out the paths outside review scope.`
   + ` To view one file's diff, run \`git -C ${shell(source.repo)} diff ${source.base}...${source.head} -- <path>\` instead (a path appended to the command above still shows the whole diff).`
   + excludedNote
-  : 'The caller supplied patch data without a repository source pair. Review that data; obtain captured base/head commit identities before opening repository source or running a reproduction.') + scopeRule
+  : 'No repository source pair was captured, so the repository may not match the patch data the caller supplied. Review that data. If you read repository source anyway, say which revision you read; a scout that could not inspect what a claim needs reports it in `inspection`, and a judge returns UNVERIFIED with a `precondition:` reason.') + scopeRule
 const artifact = opt.artifact ?? opt.inputs
 function triageInput() {
   if (mode === 'design') return `Spec file: ${opt.spec} — read it.`
@@ -305,7 +299,6 @@ if (mode === 'pr') {
     const name = sec.heading.slice('Lane: '.length).split(/[\s(]/)[0]
     if (name === 'regression' && !late) continue
     let p = replaceLine(base, '[LANE]', fence(sec, 0, file), `${file} lane ${name}`)
-    p = fillCategory(p, name, 'lane', `${file} lane ${name}`)
     assertClean(p, `scout ${name}`)
     prompts.scouts[name] = p + '\n\n' + sourceInput
   }
@@ -323,7 +316,6 @@ if (mode === 'pr') {
     const block = fence(sec, 0, file)
     if (label.startsWith('domain:')) {
       let p = replaceLine(base, '[LENS]', block, `${file} domain template`)
-      p = fillCategory(p, 'domain:{{DOMAIN}}', 'lens', `${file} domain template`)
       assertClean(p, 'scoutDomainTemplate')
       prompts.scoutDomainTemplate = p
       continue
@@ -331,7 +323,6 @@ if (mode === 'pr') {
     for (const name of label.split(' (')[0].split(' / ').map(s => s.trim())) {
       if (name === 'regression' && !late) continue
       let p = replaceLine(base, '[LENS]', block, `${file} lens ${name}`)
-      p = fillCategory(p, name, 'lens', `${file} lens ${name}`)
       assertClean(p, `scout ${name}`)
       prompts.scouts[name] = p
     }
@@ -381,15 +372,8 @@ if (!prompts.dedupe.includes('{{FINDINGS_JSON}}')) drift('dedupe-prompt.md: {{FI
 // ---- reporter ----
 const family = m => /opus|sonnet|haiku|fable|claude/i.test(m ?? '') ? 'Claude' : (m || 'unknown')
 const independence = opt.independence ?? `same-family (${family(config.models.judge)}) — seat-differentiated panel · rung: ${opt.script ? 'Workflow' : 'manual fan-out'}`
-{
-  const r = firstFence(read('reporter-prompt.md'))
-  const re = /^independence: \{\{INDEPENDENCE\}\}$/m
-  if (!re.test(r)) drift('reporter-prompt.md: template line `independence: {{INDEPENDENCE}}` not found')
-  // Render the template line and the sentence that quotes it; the sentence about an unrendered
-  // token (`the literal text {{INDEPENDENCE}}`) keeps the token on purpose.
-  prompts.reporter = r.replace(re, () => `independence: ${independence}`)
-    .replace('The `independence:` line is `{{INDEPENDENCE}}` exactly as the', () => `The \`independence:\` line is \`${independence}\` exactly as the`)
-}
+// The engine writes the report's independence: line from args.independence; the reporter never does.
+prompts.reporter = firstFence(read('reporter-prompt.md'))
 
 // ---- args ----
 let reviewReadiness = { coverage: 'unknown', provenance: 'unknown', basis: '' }
