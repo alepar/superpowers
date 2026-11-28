@@ -125,6 +125,25 @@ Skills are not prose — they are code that shapes agent behavior. If you modify
 - Run adversarial pressure testing across multiple sessions
 - Do not modify carefully-tuned content (Red Flags tables, rationalization lists, "human partner" language) without evidence the change is an improvement
 
+## Writing agent prompts (fork workflow skills)
+
+This applies to this fork's workflow skills: `super-auto`, `super-code`, `super-design`,
+`super-roast`, their prompt templates, and the text their scripts and engines dispatch. Upstream
+discipline skills, such as test-driven-development and verification-before-completion, are
+prescriptive on purpose and stay under the rule above.
+
+- State the goal and what done looks like. Leave the method to the agent.
+- Hard rules only for a machine contract the engine or a parser reads (a typed output, a
+  printed engine step), a decision the user reserved, or a side effect outside the run. Say
+  which of these a hard rule is.
+- Everything else is guidance. The agent may depart from it and says why in its report.
+- Name the hazard, not a procedure: "the tests must import this worktree's copy of the
+  package", not "check that the runner resolves inside the worktree".
+- Do not write rules for situations nobody has seen. The agent handles what is not foreseen;
+  that is why it is in the loop.
+- When an agent fails by following text literally, first delete or loosen text. Add a rule only
+  when nothing smaller fixes it.
+
 ## Understand the Project Before Contributing
 
 Before proposing changes to skill design, workflow philosophy, or architecture, read existing skills and understand the project's design decisions. Superpowers has its own tested philosophy about skill design, agent behavior shaping, and terminology (e.g., "your human partner" is deliberate, not interchangeable with "the user"). Changes that rewrite the project's voice or restructure its approach without understanding why it exists will be rejected.
