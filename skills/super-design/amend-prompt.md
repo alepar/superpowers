@@ -48,10 +48,10 @@ Task tool (general-purpose), model: opus:
     - Amend record to write: [AMEND_RECORD_PATH] (named `amend-[LOOP]-[K].md`)
 
     ## Findings ledger
-    Open means status `open` or `open (returned rN)`, roast and final-review rows alike. The
-    ledger decides what is open; do not re-derive it from the reports. A row's key is its
-    canonical form `[SEV] <location>`, copied verbatim into your record. Read a finding's
-    text in the report its row's `text` pointer names, looked up by key.
+    Open means status `open`, `open (returned rN)` or `open (fix not landed)`, roast and
+    final-review rows alike. The ledger decides what is open; do not re-derive it from the
+    reports. A row's key is its canonical form `[SEV] <location>`, copied verbatim into your
+    record. Read a finding's text in the report its row's `text` pointer names, looked up by key.
 
     ## Previous attempt rejected
     [REJECTS — the previous amend-check `reject:` lines, verbatim. The spec files have been

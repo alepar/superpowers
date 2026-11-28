@@ -111,6 +111,13 @@ case_run mr code missing-returned.md spec-edit-ok.md
 assert_eq "$code" 3 "missing 'open (returned rN)' key: exit 3"
 assert_has "$out" "owners: open item missing from owners: [Should-fix] src/d.sh:3" "returned key named"
 
+LEDGER=ledger-unlanded.md case_run ul code unlanded-owned.md spec-edit-ok.md
+assert_eq "$out" "ok" "'open (fix not landed)' key owned and covered: ok"
+assert_eq "$code" 0 "unlanded key owned: exit 0"
+LEDGER=ledger-unlanded.md case_run um code ok-code.md spec-edit-ok.md
+assert_eq "$code" 3 "missing 'open (fix not landed)' key: exit 3"
+assert_has "$out" "owners: open item missing from owners: [Blocking] src/u.sh:4" "unlanded key named"
+
 case_run mf code missing-final-review.md spec-edit-ok.md
 assert_eq "$code" 3 "missing final-review row: exit 3"
 assert_has "$out" "owners: open item missing from owners: [Must-fix] reviewer item, with comma" "final-review key named"

@@ -69,9 +69,9 @@ Task tool (general-purpose), model: opus:
 
     ## Findings ledger (primary input)
     [LEDGER_PATH — the ledger decides identity, status and the mechanical triggers. A finding is
-    open when its row's status is `open` or `open (returned rN)`. To read a finding's text, find
-    its row by key and open the report its `text` pointer names, at that key. Never scan the
-    reports to decide what is open.]
+    open when its row's status is `open`, `open (returned rN)` or `open (fix not landed)`. To
+    read a finding's text, find its row by key and open the report its `text` pointer names, at
+    that key. Never scan the reports to decide what is open.]
 
     ## Roast reports, every round so far, oldest first (text sources, read by key)
     <report round="1" path="[ABS_PATH]"/>

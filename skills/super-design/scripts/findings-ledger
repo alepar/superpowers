@@ -67,8 +67,8 @@
 # the form ledger rows, overrides lines, step-back `dissolves:` / `remains:`, amend `owners:` /
 # `covers:` and both check scripts match on. A field holding several keys (`dissolves:`, `remains:`,
 # `covers:`) separates them with `, ` and is split only on `, [`, because every key starts with
-# `[SEV]` and a key may itself contain `, ` or `; `. "Open" everywhere means status `open` or
-# `open (returned rN)`.
+# `[SEV]` and a key may itself contain `, ` or `; `. "Open" everywhere means status `open`,
+# `open (returned rN)` or `open (fix not landed)`.
 #
 # Overrides file grammar (the seam the loops and Amend Mode write to; this script never writes it).
 # One entry per line, `#` lines and blank lines skipped, a leading `rN ` stripped:

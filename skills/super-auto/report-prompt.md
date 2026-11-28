@@ -53,7 +53,7 @@ bash <this skill's dir>/scripts/report-status <run-dir>/run.md --tip <sha> [--st
 - `--tip <sha>`: the run branch's HEAD (`git rev-parse HEAD` in the run's worktree), passed on every call. This bullet is where the tip a sweep is checked against is defined. A sweep counts as a pass only when stamped ` @ <sha>` with a commit whose tree matches the tip everywhere outside `<run-dir>`: the `run.md`, friction and report commits made after the sweep touch only `<run-dir>`, so they leave a correct stamp at the tip, while any other commit after the sweep does not. An unstamped sweep, or one stamped where the trees differ outside `<run-dir>`, becomes a qualifier.
 - `--stalled <phase>`: the orchestrator judged the run stalled at `<phase>` (nothing can move, or phase 7's suite failed), a state `run.md` cannot carry.
 - The `qualifier:` lines after the status line list the degraded qualifiers one per line, for Remaining and Smells.
-- If it prints a line starting `JQ_UNAVAILABLE:`, follow that line's instruction. Exit 2 means a malformed `run.md` or bad arguments: fix the input and run it again rather than writing a status by hand.
+- Exit 2 means a malformed `run.md` or bad arguments: fix the input and run it again rather than writing a status by hand.
 
 Never report a bare "done": it hides which status the run reached, so a run that parked Blocking findings or left an escalation unresolved reads the same as one that did neither.
 
