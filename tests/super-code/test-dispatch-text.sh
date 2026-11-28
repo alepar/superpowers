@@ -561,6 +561,27 @@ assert_eq "$code" 2 "a missing required option: exit 2"
 run bash "$D" --ledger "$L" bogus
 assert_eq "$code" 2 "an unknown kind: exit 2"
 
+echo "dispatch-text: ledger-line renders through coordinator.js's own builders"
+run bash "$D" --ledger "$L" ledger-line task --id ep.2 --n 2 --state complete --json '{"range":"abc1234..def5678","fixPass":true}'
+assert_eq "$out" "Task 2 (ep.2): complete (commits abc1234..def5678, fix pass)" "a complete line, fix pass"
+run bash "$D" --ledger "$L" ledger-line task --id ep.2 --state already-merged --json '{"note":"before this re-entry — bead closed, no new review"}'
+assert_eq "$out" "Task ? (ep.2): complete (already merged into feat/x before this re-entry — bead closed, no new review)" "an unmapped id gets ?, and the Launch branch fills already-merged"
+run bash "$D" --ledger "$L" ledger-line task --id ep.2 --n 2 --state blocked-precondition --json '{"detail":"workspace setup failed"}'
+assert_eq "$out" "Task 2 (ep.2): BLOCKED-PRECONDITION — workspace setup failed" "a precondition hold line"
+run bash "$D" --ledger "$L" ledger-line merge --id ep.2 --json '{"rebase":0,"seam":"cleared","check":"pass"}'
+assert_eq "$out" "Merge: ep.2 — rebase clean · seam-review cleared · check pass" "a success Merge: line"
+run bash "$D" --ledger "$L" ledger-line merge --id ep.2 --json '{"rebase":3,"check":"fail","outcome":"blocker"}'
+assert_eq "$out" "Merge: ep.2 — rebase conflict: 3 files · seam-review none · check fail → blocker" "a failure Merge: line"
+run bash "$D" --ledger "$L" ledger-line recovery --json '{"id":"merge-lane","kind":"hold","operation":"record","reason":"dirty","evidence":["merge:ep.2"],"data":{"taskId":"ep.2"}}'
+assert_eq "$out" 'Recovery: {"version":1,"id":"merge-lane","kind":"hold","operation":"record","reason":"dirty","evidence":["merge:ep.2"],"data":{"taskId":"ep.2"}}' "a valid Recovery record"
+run bash "$D" --ledger "$L" ledger-line recovery --json '{"id":"ep.2","kind":"fix","operation":"clear","reason":"x","evidence":["a"]}'
+assert_eq "$code" 2 "a Recovery record the Resume reader rejects exits 2"
+assert_has "$(cat "$T/err")" "fix history is append-only" "and names the reader's problem"
+run bash "$D" --ledger "$L" ledger-line task --id ep.2 --state waiting
+assert_eq "$code" 2 "an unknown Task state exits 2"
+run bash "$D" --ledger "$L" ledger-line states
+assert_has "$out" "blocked-precondition" "states lists the Task states"
+
 echo "dispatch-text: every kind --help lists is one it builds"
 missing=""
 for k in $(grep -oE '^  [a-z][a-z-]* ' <(bash "$D" --help) | tr -d ' '); do

@@ -44,44 +44,47 @@ args) without asking. The ledger and `bd ready` carry the recovery; `resumeFromR
 calls made before the first concurrent fan-out. Reuse `invocationId` only for this unsettled
 resume. A new invocation after a settled return, including a blocked return, gets a fresh token
 even within the same `runTag`. Other copies of this rule are pointers here.
-Outage stops in a row, with nothing landed between them, back off: relaunch the first at once, wait
-5 minutes before the second relaunch and 15 before the third; the fourth is a hard stop.
+Back off outage stops that come in a row with nothing landed between them: by default relaunch the
+first at once, the second after about 5 minutes and the third after about 15; after several in a
+row, stop and report the outage instead of relaunching.
 
 **A hung Workflow is relaunched the same way.** When no task is in flight and the only running call
-(a planner, a ready query) has produced nothing for 30 minutes, stop the Workflow (`TaskStop`) and
-relaunch it as above, recording `Slowness: <call> silent 30 min, nothing in flight → relaunched`.
+(a planner, a ready query) has produced nothing for a long time (30 minutes is the default; allow
+longer for a planner on a large epic), stop the Workflow (`TaskStop`) and relaunch it as above,
+recording `Slowness: <call> silent <minutes> min, nothing in flight → relaunched`.
 The coordinator sets no deadline of its own: a slow planner on a large epic is valid work, and only
 the session can see that nothing else is moving. A null or a terminal API error already returns on
 its own; this covers a call that never returns.
 
-**One coordinator Workflow per epic.** Before any relaunch (an outage stop, the budget cap, a hung
-or a planned one), confirm in `/workflows` or the task list that no earlier coordinator Workflow
-for this epic is still running, and `TaskStop` it first. Two coordinators on one epic race for the
-same beads, worktrees and merge lane.
+**One coordinator Workflow per epic.** Two coordinators on one epic race for the same beads,
+worktrees and merge lane, so before any relaunch (an outage stop, the budget cap, a hung or a
+planned one) make sure no earlier coordinator Workflow for this epic is still running.
 
 **Watch for slowness while it runs.** Whenever you are woken during a run (a notification, a
 relaunch, a check-in), read the ledger's newest `Detector:`, `Edge audit:`, `Edge cut:` and
 `Recurring blocker:` lines (and, once returned, the `slowness` list). Look for a merge-queue peak
 that keeps climbing, idle slots while beads wait on deps, one file held back round after round,
-a recurring blocker cause, repeated null retries, or a long tail of mechanical latency. Take at
-most one cheap action per check, from this list, and record it as a `Slowness: <signal> → <action>`
+a recurring blocker cause, repeated null retries, or a long tail of mechanical latency. Prefer one
+cheap action per check (examples below; anything bigger becomes a friction note), and record it as a `Slowness: <signal> → <action>`
 ledger line (and in the friction log):
 - tune `config` (`concurrency`, `runtimeSlots`, `hotFileCap`, `efforts`, `edgeAuditCap`) for the
-  next relaunch — and when no relaunch is coming, quiesce and relaunch at a round boundary only
-  for a signal that held for two detector rounds (`./coordinator-workflow.md`'s "Quiesce before a
-  planned relaunch");
+  next relaunch — and when no relaunch is coming, a planned relaunch costs a quiesce, so do it at a
+  round boundary and for a persistent signal (one that held for two detector rounds, say), not a
+  one-round blip (`./coordinator-workflow.md`'s "Quiesce before a planned relaunch");
 - for a file held back across two rounds, file one `Seam contract:` bead (or assign the file to
   one bead) per super-design's §Coverage, for the next round's planner;
 - fix a recurring blocker's shared cause once when it is configuration (`mergeCheck`, `sweep`,
   `testPaths`, a setup step) — at the next relaunch;
 - otherwise, one friction note naming the pipeline defect.
 
-Watch with the Monitor tool or a bounded loop that exits when the Workflow ends, never a backgrounded
-`tail -f`. When the run ends (and at Finish, when this skill owns it), stop every watcher you
+A watcher must end when the Workflow ends: the Monitor tool or a bounded loop are the defaults; a
+backgrounded `tail -f` outlives the run. When the run ends (and at Finish, when this skill owns it), stop every watcher you
 started that references the run's paths: the ledger, the integration worktree, a run directory.
 
-No re-plans, no edits to running tasks, and never a stop (a hung Workflow, above, is the one
-exception): a signal you cannot act on cheaply is noted and the run goes on.
+By default let the run continue: slowness alone is no reason to re-plan, edit a running task or
+stop. Note a signal you cannot act on cheaply and go on. A hung Workflow (above) is the usual
+exception; stop or re-plan otherwise only when continuing would waste the run, and say why on a
+`Slowness:` line.
 
 **Workflow keepalive (Claude Code only).** While a coordinator or roast Workflow runs, keep one `run_in_background` `sleep 2700` armed. When it fires before the Workflow's notification, take one cheap progress look (the newest ledger lines), refresh the run marker with the same `run-marker register` command the run registered with, and re-arm. Do not re-arm once the Workflow has returned. No idle trigger is known on Codex: there, block on `wait_agent` in 5–10 minute stretches and never poll `list_agents`.
 
@@ -96,7 +99,7 @@ super-code owns the epic-level machinery and its per-task prompts; it uses
 
 | super-code owns | Uses from `subagent-driven-development` |
 |---|---|
-| The Workflow coordinator (`./coordinator.js`) or the ordinary-subagent loop (`./coordinator-subagents.md`) | The helper scripts `scripts/task-brief` and `scripts/sdd-workspace`, always invoked as `bash <abs path>/scripts/<name>` |
+| The Workflow coordinator (`./coordinator.js`) or the ordinary-subagent loop (`./coordinator-subagents.md`) | The helper scripts `scripts/task-brief` and `scripts/sdd-workspace`, invoked as `bash <abs path>/scripts/<name>` (a plugin-cache copy may lose its exec bit, and the cwd varies) |
 | The per-task pipeline: implementer (workspace setup and `task-brief`, then implementation) → `review-package` → one task review → at most one fix pass → merge — four agents for a clean task | The plan-scoped workspace and ledger header format |
 | Its implementer and task-reviewer prompts (`./implementer-prompt.md`, `./task-reviewer-prompt.md`), adapted from SDD's | |
 | `./scripts/review-package`: SDD's review package with run records, evidence and vendored trees out of review scope | |
@@ -173,7 +176,7 @@ is unmeasured here, not green) —
 **`reviewPath`** — the absolute path of the full final-review file `<workspace>/final-review-<invocationId>.md`,
 non-null only when that file was written (null when no work landed or the final review returned null);
 `review` is that review's one verdict line (`ready`, `not ready (…)`, `no work landed`, or
-`FINAL REVIEW UNAVAILABLE …`), never its body — read the file through `scripts/report-verdict` —
+`FINAL REVIEW UNAVAILABLE …`), not its body; route from the file through `scripts/report-verdict` (§Read rule) —
 **`worktreesKept`**, worktrees and temporary roots the Finish sweep retained for uncommitted
 or unmerged work, or because surviving, unknown or deliberately kept processes still need them —
 **`processSweep`**, `{ stopped, survived, unknown, kept }`: verified termination, verified survivors,
@@ -181,7 +184,7 @@ unavailable or unverified inspection/termination, and deliberate preservation (i
 terminal hosts). Ownership covers processes whose cwd, executable or HOME/TMPDIR is under a task
 worktree, the run temp root or the caller's `processRoots`, or an orphan with an argument there.
 A caller's report carries each outcome and every retained resource; empty survivor arrays alone
-cannot establish verified cleanup — **`humanActions`**, cleanup a task could not do because the permission layer refused it (the task still landed; each says what a human should do) — **`slowness`**, the slowness signals the coordinator noticed and what it did about each (hot-file
+cannot establish verified cleanup — **`humanActions`**, what a human should do: cleanup a task could not do because the permission layer refused it (the task still landed), and each precondition the run could not repair — a failed workspace setup or a review that did not happen twice — whose task is quarantined this run (also in `escalated`) and retried by the next run once it is done — **`slowness`**, the slowness signals the coordinator noticed and what it did about each (hot-file
 cap raises, a graph-bound audit, edge cuts applied or left for an operator, a merge backlog, a
 recurring blocker); and **`metrics`**, an array of exactly four `Metrics:` ledger-line strings (merge/rebase/seam/
 check-failure counts; completion kinds, with early dispatches and cancellations; fix-pass outcomes; and a ledger-check cross-checking the merge count
@@ -300,10 +303,10 @@ Rationale, measured evidence, and counter-evidence for the Workflow dispatch mod
 - Silently drop a blocked task — file a blocker bead (notify + quarantine + continue; the run never hard-stops on one stuck task).
 - Give a task a second substantive review or a second fix pass — one valid task review, at most one task fix pass (Critical/Important only), then merge. An INVALID review did not complete the review and gets only the bounded evidence retry in the coordinator contract.
 - Merge a task whose review verdict is anything but `CLEAN` without its fix pass — an unrecognized verdict gets the fix pass, never a silent merge.
-- Run tests at merge time, or have a reviewer or merge agent re-run a task's tests — no per-merge tests; the merge runs only the build-only `mergeCheck`. The implementer's reported run is the task's evidence, and Finish's sweep is the branch's.
+- Run tests at merge time — no per-merge tests; the merge runs only the build-only `mergeCheck`. The implementer's reported run is the task's evidence, and Finish's sweep is the branch's, so by default a reviewer or merge agent trusts that evidence rather than re-running it; a re-run is for evidence that conflicts.
 - Merge into a dirty or detached integration worktree (the lane is held run-wide, never triaged per task), or accept `merged`/`check pass` from a merge agent that reports no `mergeExit` 0 and `MERGE_HEAD` — a refused or no-op merge is a failure, never a pass on an unchanged tree. The merge agent may remove only byte-identical untracked copies of files the merge brings in, and lists them on the ledger.
 - Give a write-capable task agent a write path outside its own task worktree (other than the named plan-workspace files) — integration-worktree paths appear in task dispatches only as read-only references. A stray file there blocks every later merge.
-- Declare a test command as `config.mergeCheck`, or let the merge agent edit code or tests to make a failing check pass — a failing check gets exactly one scoped merge-check fix (never a weakened test) plus its review; still failing is a blocker bead.
+- Declare a test command as `config.mergeCheck`, or let the merge agent edit code or tests to make a failing check pass — a failing check gets exactly one scoped merge-check fix plus its review; still failing is a blocker bead.
 - Leave a task's background process running after the task ends (a test daemon, a private server, a `tail -f`), or stop any process that references none of the run's roots — `./scripts/stop-run-processes` matches only processes under a task worktree, the run temp root or a caller's `processRoots`, never by name.
 - Leave a merged task's worktree behind, or remove one with `--force` / `git branch -D` outside a cancelled task's discard — run `./scripts/remove-task-worktree`, which stops the worktree's processes first and keeps uncommitted or unmerged work.
 - Run two merges into the integration branch concurrently, or let anything bypass the single-flight merge queue — exactly one merge in flight, ever, is the invariant that makes concurrent implementers safe.
@@ -313,8 +316,8 @@ Rationale, measured evidence, and counter-evidence for the Workflow dispatch mod
 - Hold completed tasks' merges behind a batch or round barrier — each task's integration is enqueued the instant its own chain ends; a straggler must never block its finished siblings from merging.
 - Exceed `config.hotFileCap` concurrently-dispatched tasks declaring the same file, beyond the coordinator's one-step raise for a file holding back two tasks while a slot is free — overlap is allowed, unbounded hot-file pile-ups are not.
 - Apply a discretionary edge cut mid-run outside super-design's safe class, or in a run without `config.edgeCuts: 'apply-safe'` — unsafe and interactive-run cuts are an operator's call. Planner-discovered missing dependency edges are required scheduling facts and use their separate add-and-hold route.
-- Review a task whose implementer reported no `base`, or one whose workspace setup returned `SETUP_FAILED` — `base` is what `review-package` diffs from, and a failed setup routes to the blocker path.
-- Hold an invocation's first implementers until the whole tree is planned — the ready ids are planned first and start at once; the rest is mapped beside them.
+- Review a task whose implementer reported no `base`, or one whose workspace setup returned `SETUP_FAILED` — `base` is what `review-package` diffs from, and a failed setup is a precondition hold (a human action, not triage).
+- Hold an invocation's first implementers until the whole tree is planned, by default — the ready ids are planned first and start at once (throughput); the rest is mapped beside them.
 - Patch `scripts/task-brief` to accept bead ids directly, or collapse the ordinal ↔ bead-id mapping — SDD's `task-brief` only matches integer `## Task <N>` headings, not bead ids.
 - Treat a null `agent()` result as a result — the Workflow runtime returns null when a subagent dies on a terminal API error after retries, and every dispatch class has its own explicit null semantic (`./coordinator-workflow.md`'s "Null dispatch policy"); most defaults fabricate success (a null merge is not a failed merge, a null ready query is not an empty ready set, a null close-epics never closed the root).
 - File a blocker bead with anything besides the bare `blocker` label — an `sp:` label or a `--parent` makes the escalation record reachable as work and starts a self-sustaining blocker-filing loop (one new bead per round, reproduced live).
@@ -324,7 +327,7 @@ Rationale, measured evidence, and counter-evidence for the Workflow dispatch mod
 
 When a Workflow run returns with a `stopReason`, record its run profile (`./scripts/run-profile`, per `./coordinator-workflow.md`'s Finish; in ordinary-subagent mode, per `./coordinator-subagents.md`'s) on the ledger before any upstream-feedback analysis, which reads those `Profile:` lines.
 
-Throughout a run, append friction events (defects hit, workarounds, guidance that read wrong, visible stalls) to the enclosing run's friction log — `<workspace>/friction.md` beside the ledger when this skill is the outermost invocation — per `superpowers:upstream-feedback`'s format, the moment they happen. When this skill is the outermost invocation and owns its own Finish, invoke `superpowers:upstream-feedback` after the final review; when a caller owns the finish, only append — the caller's own hook runs the analysis. **When nested under a caller** (e.g. `super-auto`'s phase 3), append to the friction-log path the caller passed — `super-auto` passes a git-ignored pending file in this skill's workspace, since an uncommitted append to a tracked file in the integration worktree holds every merge (`integration-blocked`). **When no path was passed, skip appending** rather than inventing a location — a nested invocation has no committed directory of its own to write into.
+Throughout a run, append friction events (defects hit, workarounds, guidance that read wrong, visible stalls) to the enclosing run's friction log — `<workspace>/friction.md` beside the ledger when this skill is the outermost invocation — per `superpowers:upstream-feedback`'s format, the moment they happen. When this skill is the outermost invocation and owns its own Finish, invoke `superpowers:upstream-feedback` after the final review; when a caller owns the finish, only append — the caller's own hook runs the analysis. **When nested under a caller** (e.g. `super-auto`'s phase 3), append to the friction-log path the caller passed — `super-auto` passes a git-ignored pending file in this skill's workspace, since an uncommitted append to a tracked file in the integration worktree holds every merge (`integration-blocked`). **When no path was passed**, put the friction in your report instead of appending: a nested invocation has no committed directory of its own, and an invented location in the integration worktree would hold every merge.
 
 ## Reference
 

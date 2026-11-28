@@ -47,8 +47,9 @@ Task tool (general-purpose), model: opus:
     Determine the cause and pick exactly one decision:
 
     - **RESOLVE** — the task can proceed on a re-dispatch with a clarification from you. That
-      covers an answer derivable from the plan/spec/beads already provided (a misread
-      requirement, a detail that IS specified, a mechanical fix the implementer missed), and a
+      covers an answer the plan, spec, beads, code or a sound engineering default settles (a
+      misread requirement, a detail that IS specified, a mechanical fix the implementer missed,
+      a call an engineer could reasonably make and state as an assumption), and a
       block that came from a default rule of the step itself, including these cases:
       - a test contradicts the task: say the test may be changed or removed, and which reading
         the task's goal supports;
@@ -71,8 +72,10 @@ Task tool (general-purpose), model: opus:
 
     - **ESCALATE** — the blocker needs the user: a real ambiguity the spec doesn't settle,
       a decision the user owns, OR work discovered outside the beads graph (new requirement
-      or dependency outside this tree). Do NOT invent scope to avoid escalating. An
-      unavailable environment is never a reason to escalate.
+      or dependency outside this tree), or access only the user can supply that the task cannot
+      finish without. Do NOT invent scope to avoid escalating. An unavailable environment is not
+      by itself a reason to escalate: when the task can finish with the check named as not
+      verified (above), RESOLVE.
 
     Bias: prefer RESOLVE when a reasonable reading of the plan and spec lets the task proceed,
     and state the assumption in the clarification; the task is reviewed after it is

@@ -59,11 +59,9 @@ Task tool (general-purpose), model: opus:
 
     ## Your Job
 
-    1. `[sdd-workspace]` errors if `[plan file name]` does not already exist — it does not
-       create it for you. So if `[plan file name]` does not exist yet: `mkdir -p` the workspace
-       directory yourself and write an initial `[plan file name]` there (mapping table header
-       only, no data rows yet), *then* run `[sdd-workspace] [plan file name]` to canonicalize
-       the path and git-ignore it, before continuing to step 2.
+    1. The plan file lives at the canonical, git-ignored path `[sdd-workspace] [plan file name]`
+       returns. `[sdd-workspace]` errors on a missing file rather than creating it, so on a fresh
+       epic create `[plan file name]` first (the mapping table header, no data rows yet).
     2. For each bead listed in "Beads to plan this round" that does not already have a mapping
        row:
        - Assign it the next ordinal **in dependency order**, continuing the existing sequence
@@ -104,10 +102,11 @@ Task tool (general-purpose), model: opus:
            epic-level Global Constraints, carried verbatim except a block between
            `<!-- key-abstractions digest: begin -->` and `<!-- key-abstractions digest: end -->`,
            which is historical and left out.
-         - Bite-sized, TDD-structured implementation steps with complete content — no placeholders.
+         - Implementation guidance the implementer can start from: the approach, the key steps and
+           the tests to write (test-first when the project works that way). No placeholders.
          - An independently testable deliverable, with the tests that exercise it named, since
-           the implementer runs only the task-relevant tests. Don't write a review contract into
-           the section; one task reviewer checks spec compliance and quality together.
+           the implementer runs only the task-relevant tests. A review contract is unnecessary:
+           one task reviewer checks spec compliance and quality together.
     3. Never renumber or rewrite an ordinal or `## Task <N>` section already present in `[plan
        file name]`, even if you would word it differently now — a task in flight may still be
        pointing at it. The mapping may continue in `## Mapping (continued)` tables further down the

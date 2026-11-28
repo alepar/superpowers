@@ -13,7 +13,8 @@ chains in flight, within the hot-file cap, refill from `ready-in-tree` as chains
 merge into the integration branch at a time. Write each agent's dispatch with
 `bash <skillsRoot>/super-code/scripts/dispatch-text --ledger <ledger> <kind> …` (`--help` lists the
 kinds). It writes the text `coordinator.js` would send to a file and prints the path, so spawn the
-agent with "Read <path> and follow it exactly." The merge text leaves the ledger lines to you.
+agent with "Read <path> and do the task it describes." The merge text leaves the ledger lines to
+you: render them with `dispatch-text --ledger <ledger> ledger-line …` (Ledger outcomes, below).
 
 Carry the explicit launch parameter `rootAcceptance: "caller"` when the enclosing caller owns
 acceptance (super-auto always does), and persist it in `Launch: args`. Its absence means the
@@ -38,11 +39,11 @@ INVALID is no review; a rejected verdict does not complete or use an unreviewed 
 Implementation replies retain their ordinary commit/diff requirements.
 
 After independent CLEAN, compare both replies' identities and original evidence, including all
-required live checks. Keep the accepted basis with `status: "CLEAN"`, `reviewStatus: "CLEAN"`,
-`completionKind`, `base`, `head`, `files`, `sourceTree`, `evidence`, `requiredLiveChecks`,
-`reportPath` and `reviewPath`. Persist it as existing pending-closure Recovery data `verification`
-before closure; `verification-close --id <id> --result-file <basis.json>` produces the shared
-closure prompt and validates the record shape. Confirm tracker closure of all required beads
+required live checks. Keep the accepted basis: the reviewed reply with `reviewStatus: "CLEAN"`,
+`reportPath` and `reviewPath` added. Persist it as existing pending-closure Recovery data
+`verification` before closure; `verification-close --id <id> --result-file <basis.json>` produces
+the shared closure prompt and validates the basis with the engine's own check, naming what is
+missing. Confirm tracker closure of all required beads
 before settling completed. Retain cleanup output and unconfirmed closure faithfully; resume an
 accepted pending basis at closure, without repeating implementation/review. Write the
 verification-only complete line and clear the pending closure record after confirmation.
@@ -71,14 +72,15 @@ Keep the window full. The Workflow coordinator does these, and so do you:
 - **A task that already landed is closed, not failed.** An implementer's `ALREADY_MERGED` or a
   merge reply with `alreadyMerged true` goes to the close-only step (`coordinator-workflow.md`'s
   closure rules): bd first, then the git re-check. Nothing stacked on it is cancelled.
-- **Merge what others wait on first.** Among tasks ready to merge, take the one with the most
-  live tasks stacked on it or waiting for it; otherwise, the first ready. Triage of a failed merge
+- **Prefer merging what others wait on first:** among tasks ready to merge, the one with the most
+  live tasks stacked on it or waiting for it. Triage of a failed merge
   runs beside the merge lane, never in it.
-- **Plan the ready set first.** The first planner gets `plan --mode ready`. Dispatch those tasks,
-  then run `plan --mode rest` beside them. Split a task only after the rest of the tree is mapped.
+- **Plan the ready set first.** By default the first planner gets `plan --mode ready`; dispatch
+  those tasks, then run `plan --mode rest` beside them. A split needs the full mapping, so split a
+  task once the rest of the tree is mapped.
 - **Add edges at once.** For a planner's `missingEdges` or a triage `waitFor`, run
-  `bd dep add <dependent> <blocker>` yourself before the next refill, and write `Edge add:` or
-  `waiting on <bead>`. A `waitFor` does not spend the task's retry.
+  `bd dep add <dependent> <blocker>` yourself before the next refill, and write the `Edge add:`
+  line. A `waitFor` does not spend the task's retry.
 - **Split oversized beads before dispatch.** For a planner's `oversized` entry, write the proposal
   (with the original's `filesTouched` and `filesToRead` from its mapping row) to
   `<workspace>/split-<id>.json` and run `bash <skillsRoot>/super-code/scripts/split-oversized <file>`
@@ -95,11 +97,10 @@ Keep the window full. The Workflow coordinator does these, and so do you:
   require tracker closure. Observe each external dependency independently with `bd show <id> --json`:
   retain its ID, status and kind (review, blocker, gate, epic or task) for the mapping's blocks
   relationship. Failed/malformed reads hold only that dependency's consumers with the error.
-  Refresh external/opaque readiness after capacity waits and at bounded waits while agents remain
-  in flight (default 30 seconds, sharing the round's `topUpQueryCap`, default 40, with refill
-  queries). A closed external review can release its consumer before another agent finishes.
-  Serialize refreshes, stop them at quiescence and leave consumers needing a fresh observation held
-  on budget exhaustion.
+  Refresh external/opaque readiness periodically while agents remain in flight, within the
+  round's `topUpQueryCap` (shared with refill queries): a closed external review can release its
+  consumer before another agent finishes. When the budget runs out, consumers that need a fresh
+  observation stay held.
 
 For recurring process observations, use the exact process-tag table in
 `coordinator-workflow.md` §Finish: `cleanup-inspection` and its two inspection-denial aliases,
@@ -114,9 +115,10 @@ reassessment; finding identity, disposition, severity and fix scope require sepa
 - Every fix pass, seam fix, check fix, re-review and re-assessment is a fresh agent; its only memory
   of the earlier round is the paths the dispatch hands it (dispatch-text's `fix` text names them).
 - A steering message that adds work is a new round: spawn a fresh agent for it.
-- Improvised dispatches (a history reader, an assess pass, a first gate, an absorb, and similar) state
-  their input paths, one output file, scope and out-of-scope, a checklist, and "one fresh agent, one
-  job". Split a large input across several such agents.
+- An improvised dispatch (a history reader, an assess pass, a first gate, an absorb, and similar)
+  should be self-contained, since the agent has no session context: its input paths, where to write,
+  scope and out-of-scope, and what done means (one fresh agent, one job). Split a large input
+  across several such agents.
 - History and assess passes read assembled inputs: run
   `dispatch-text assemble --consumer history|assess --instance <bead id>` first and point the pass at
   the digest it writes. When the assembler returns nothing or a non-zero exit, give the pass its
@@ -177,13 +179,16 @@ Three things keep the run measurable and resumable:
   assembly/writer dispatch; report review unavailable and `reviewPath: null`. `dispatch-text` reads
   this persisted field for final assembly and single/cluster/seam/stub review modes; it refuses
   a missing/unsafe identity or a `--invocation-id` differing from that launch.
-- **Ledger outcomes.** Write each task's `Task …` and `Merge: …` lines in `coordinator-workflow.md`'s
-  formats as the task settles, and the `Detector:`, `Sweep:`, four `Metrics:` and `Final review:` lines at Finish.
+- **Ledger outcomes.** Write each task's `Task …`, `Merge: …` and `Recovery: …` lines as the task
+  settles, rendered by `dispatch-text --ledger <ledger> ledger-line task|merge|recovery …` (the
+  engine's own builders; `ledger-line states` lists the Task states, and a Recovery record the
+  Resume reader would reject exits 2). Also write the `Detector:`, `Sweep:`, four `Metrics:` and
+  `Final review:` lines at Finish.
   Resume reads them back, through `scripts/ledger-digest`, together with beads and git
   (`scripts/already-merged --landed <integration branch>` lists the task merges git holds, for
   landings whose ledger lines were lost). Do not write a `Human action:` or `Edge add:` line the
-  ledger already has. Append the same compact `Recovery: <JSON>` records defined in
-  §Workspace and ledger: lane holds; pending closure with known landing head and related bead
+  ledger already has. Append the `Recovery:` records `coordinator-workflow.md`
+  §Workspace and ledger defines: lane holds; pending closure with known landing head and related bead
   IDs; caller-owned sweep deferral; and every review/seam/check fix result. Each record carries
   source/artifact references in nonempty `evidence`; leave report bodies in their files. Clear
   only the matching `(kind,id)` obligation with observed evidence, and keep fix history
@@ -290,5 +295,5 @@ when its `skill:` line is `super-code`, `run-marker clear --worktree <integratio
 super-auto clear nothing.
 
 Every read you make to route the loop follows the read rule in `coordinator-card.md` (re-injected
-after compaction): the ledger through `ledger-digest`, child reports through `report-verdict <file>`,
-never a report body, plan, spec or diff.
+after compaction): by default the ledger through `ledger-digest` and child reports through
+`report-verdict <file>`; hand judgments over a report body, plan, spec or diff to a child.

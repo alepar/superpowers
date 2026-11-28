@@ -26,7 +26,7 @@ const skillsRoot = resolve(codeSkill, '..')
 const USAGE = `usage: dispatch-text --ledger <progress.md> [--stdout | --out <file>] <kind> [options]
 
 Writes the dispatch text for one agent to <ledger dir>/dispatch/<label>.md (or --out) and prints
-its path; spawn the agent with "Read <path> and follow it exactly." --stdout prints the text.
+its path; spawn the agent with "Read <path> and do the task it describes." --stdout prints the text.
 Run, epic, branch, integration worktree and mergeCheck come from the ledger's last Launch: line.
 
 kinds and options:
@@ -43,6 +43,13 @@ kinds and options:
                     [--resolved-bead ID] [--consumes ID1,ID2]
   plan              --ids ID1,ID2 [--mode ready|rest|refill] [--reentry-ids ID1,ID2]
   triage            --id ID --blocker BEAD
+  ledger-line       task --id ID [--n N] --state STATE [--json FIELDS] | merge --id ID --json FIELDS |
+                    recovery --json RECORD | states
+                    (prints one ledger line, rendered by coordinator.js's own builders, for you to
+                    append; \`states\` lists the Task states. FIELDS/RECORD is a JSON object, for
+                    example task --state complete --json '{"range":"abc1234..def5678","fixPass":true}',
+                    merge --json '{"rebase":0,"seam":"none","check":"pass"}'. A recovery record the
+                    Resume reader would reject exits 2 with its problem.)
   check-evidence    --results-file F
                     (JSON array of {dispatch, result} replies; outputs the shared Workflow
                     classification, retaining source/check provenance and evidence gaps)
@@ -128,7 +135,7 @@ function loadBuilders(cfg) {
   // Keep the whole source for hoisted real builders; no public startup bypass or fake identity.
   const cut = src.search(/^\/\/ Resume from the ledger, read once before the round loop:/m)
   if (cut < 0) { console.error('dispatch-text: coordinator.js has no operational Resume boundary'); process.exit(3) }
-  const ret = `return { SWEEP_DEFERRED, planPrompt, implementPrompt, taskReviewPrompt, fixPrompt, seamReviewPrompt, checkFixReviewPrompt, finalReviewPrompt, finalClusterReviewPrompt, finalSeamReviewPrompt, finalReviewStubPrompt, mergePrompt, triagePrompt, assemblePrompt, reviewBeadOf, mergeCheckCommand, recordCheckEvidence, classifyCheckEvidence, verificationClosePrompt, verificationProblem }\n`
+  const ret = `return { SWEEP_DEFERRED, planPrompt, implementPrompt, taskReviewPrompt, fixPrompt, seamReviewPrompt, checkFixReviewPrompt, finalReviewPrompt, finalClusterReviewPrompt, finalSeamReviewPrompt, finalReviewStubPrompt, mergePrompt, triagePrompt, assemblePrompt, reviewBeadOf, mergeCheckCommand, recordCheckEvidence, classifyCheckEvidence, verificationClosePrompt, verificationProblem, verificationBasisProblem, TASK_STATES, taskLine, mergeLine, recoveryLine }\n`
   const body = (src.slice(0, cut) + ret + src.slice(cut)).replace(/^export const meta/m, 'const meta')
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
   const fn = new AsyncFunction('args', 'agent', 'log', 'phase', 'pipeline', 'parallel', 'budget', 'workflow', body)
@@ -650,6 +657,24 @@ const readArg = k => { try { return readFileSync(o[k], 'utf8').trim() } catch (e
 
 let text, label
 switch (kind) {
+  case 'ledger-line': {
+    const sub = o._[1]
+    let fields = {}
+    if (o.json !== undefined) {
+      try { fields = JSON.parse(o.json) } catch (e) { fail(`invalid --json: ${e.message}`) }
+      if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail('--json must be a JSON object')
+    }
+    let line
+    try {
+      if (sub === 'states') line = Object.keys(B.TASK_STATES).join('\n')
+      else if (sub === 'task') { need('id', 'state'); line = B.taskLine(o.n ?? '?', o.id, o.state, fields) }
+      else if (sub === 'merge') { need('id', 'json'); line = B.mergeLine(o.id, fields) }
+      else if (sub === 'recovery') line = B.recoveryLine(fields)
+      else fail('ledger-line needs --id and --state with task, --id with merge, --json with recovery, or the states subcommand')
+    } catch (e) { fail(e.message) }
+    process.stdout.write(line + '\n')
+    process.exit(0)
+  }
   case 'check-evidence': {
     need('results-file')
     let replies
@@ -669,8 +694,8 @@ switch (kind) {
     need('id', 'result-file')
     let basis
     try { basis = JSON.parse(readArg('result-file')) } catch (e) { fail('invalid --result-file JSON: ' + e.message) }
-    const problem = B.verificationProblem(basis, basis)
-    if (problem || basis.reviewStatus !== 'CLEAN' || !basis.reportPath?.trim() || !basis.reviewPath?.trim()) fail(problem || 'independent verification report and review paths required')
+    const problem = B.verificationBasisProblem(basis)
+    if (problem) fail(problem)
     text = B.verificationClosePrompt(o.id, basis)
     label = 'close-only-' + o.id
     break

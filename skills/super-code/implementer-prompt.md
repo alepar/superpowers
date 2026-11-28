@@ -62,10 +62,10 @@ This applies to the fix pass too.
 Evidence the brief asks you to keep (a capture, a log a reviewer needs) goes where the brief names,
 else under `evidence/[TASK_ID]/` in [WORKTREE]. Commit what a reviewer reads, not the raw output:
 the command, the outcome, the lines that show it, and a sha256 of any raw file it came from. Keep a
-task's committed evidence under 1 MB. Raw captures, driver logs and JSONL traces stay uncommitted,
+task's committed evidence small (about 1 MB): every merge carries it. Raw captures, driver logs and JSONL traces stay uncommitted,
 under your TMPDIR; if the brief needs the raw bytes, commit them `xz`-compressed. Decide before you
 commit: a file deleted or compressed later still sits in the branch history, and every merge
-carries it. Never name a deliverable `findings.md` or
+carries it. Avoid naming a deliverable `findings.md` or
 `report.md`: a harness classifier has refused those names to subagents. A test you commit must not
 depend on this machine's paths, live data or the current merge-base: those pass here and fail
 everywhere else.
@@ -87,7 +87,8 @@ Work in [WORKTREE] (branch `[BRANCH]`, cut from `[INTEGRATION_BRANCH]`).
    when the brief says so).
 3. Run the tests relevant to this task: the ones covering the files you changed and the brief's
    acceptance criteria. If you changed the behavior or signature of a function other code calls,
-   also run the tests covering those callers (grep its call sites). Do not run the whole suite; it runs once at the end of the epic. Iterate
+   also run the tests covering those callers (grep its call sites). The whole suite runs once at the end of the epic, so skip it by
+   default; run it only when the change is cross-cutting enough to need it, and say why. Iterate
    with focused runs, and keep the command and output of your final run for the report. Run them
    under the temp-state rule and the leak check your dispatch gives as PROCESSES AND TEMP STATE.
 4. Self-review your diff against the brief (see "Self-review"), fix what you find, and re-run the
@@ -104,8 +105,8 @@ plan defines. If a file you create grows beyond the plan's intent, or a file you
 tangled, note it under "Concerns" rather than restructuring it, unless the task cannot be done
 without the restructuring.
 
-Do all of the work yourself. Don't spawn subagents, and don't spawn a reviewer: a task review is
-already scheduled after you report.
+A task review is scheduled after you report, so don't spawn your own reviewer; do the work
+yourself by default.
 
 ## Tests and verification
 
@@ -116,8 +117,7 @@ already scheduled after you report.
   project's own package manager and lockfile (never sudo, never the system package manager).
 - If no real check can run here, still report IMPLEMENTED, and name the check you could not run and
   why under "Concerns" (for a missing host, in the `not verified: no host:` form above). Never
-  present an unrun check as passing, and never name a check as needing another host when it could
-  run here.
+  present an unrun check as passing.
 - For every assertion you add, name a value the code could produce that would fail it. If the type
   or the fixture makes that impossible (a length check on a fixed-size array, a value compared to
   itself), the assertion is decoration: replace it. An assertion after a failing one in the same
@@ -130,13 +130,13 @@ already scheduled after you report.
 - A test command that takes more than a few minutes is slow. Before running it, pick the narrowest
   filter that still exercises the change, and don't re-run it for unrelated checks; never skip the
   test that exercises the change. Name each slow command and its duration with your test output.
-  If the test setup itself is slow, report it under "Concerns" instead of fixing it in this task.
+  If the test setup itself is slow, report it under "Concerns"; fix it here only when the task
+  cannot be tested otherwise.
 - A failing test you believe your change did not cause — "pre-existing", "unrelated",
-  "environment-dependent", "flaky" — is yours until shown otherwise. To show it,
-  run that test at [BASE] in a throwaway checkout under your temp root (`git worktree add --detach
-  $TMPDIR/base [BASE]`, run only that test there, then `git worktree remove $TMPDIR/base`) and report
-  both results. "Pre-existing", "fails identically at base", "unrelated" or "env-dependent" without
-  that result is not evidence (for "flaky", show repeated runs): fix the failure or report it as a
+  "environment-dependent", "flaky" — is yours until shown otherwise: an unproven claim hides a
+  regression. Show that test's result at [BASE] (a throwaway worktree under your temp root, such as
+  `git worktree add --detach $TMPDIR/base [BASE]`, is one way; remove it after) or, for "flaky",
+  repeated runs, and report both results. Without that evidence, fix the failure or report it as a
   concern.
 
 ## Self-review
@@ -161,7 +161,7 @@ and the Commit steps below. Passing existing checks alone does not supply delive
 
 ## Commit
 
-COMMIT IS THE LAST STEP. Commit on `[BRANCH]` in [WORKTREE].
+Commit when the work is done and tested; only the rebase and the report follow. Commit on `[BRANCH]` in [WORKTREE].
 Commit messages follow the commit rules in the repository's instruction files (AGENTS.md, CLAUDE.md, CONTRIBUTING)
 and the brief's Global Constraints; where they conflict with a harness's default attribution or trailer
 instruction, the project rule wins. Then, unless step 0 reported stacked,
@@ -213,10 +213,10 @@ workspace, which is where the reviewer reads it; don't write a copy anywhere els
   processes; "none" when there were none
 - Assumptions, and Concerns
 
-Then return: `id`, `status` (IMPLEMENTED or BLOCKED, or BLOCKED_AUTH per your dispatch's
-permission rule), `files` touched, `base` (from step 0, or after the rebase in "Commit"), `head`, `stacked` / `reopened` when step 0
-reported them, `blockerBead` when BLOCKED, the `completionKind` (and `sourceTree` for verification-only), and the report's optional `evidence` and
-`requiredLiveChecks` arrays.
+Then return: `id`, `status` (IMPLEMENTED, or BLOCKED / BLOCKED_AUTH; your dispatch lists the
+status words), `files` touched, `base` (from step 0, or after the rebase in "Commit"), `head`, `stacked` / `reopened` when step 0
+reported them, `blockerBead` when BLOCKED, the `completionKind` (and `sourceTree` for verification-only), and the report's optional `evidence`,
+`requiredLiveChecks` and `failureAttribution` arrays.
 
 ## Fix pass
 
@@ -229,7 +229,7 @@ the task gets; it merges after you, without another review.
 - Before returning, stop every background process you started, as your dispatch says.
 - Prefer the smallest change that resolves each finding. Change what the fix needs, tests and
   adjacent code included, and say what and why in the report. Minor findings are deferred to the
-  ledger; leave them alone.
+  ledger; fix one only if it falls inside a change you are already making.
 - If a finding is wrong, or fixing it would contradict the plan (a plan-mandated item), don't fix
   it. List it under "Declined" with a technical reason. Declined findings go to the ledger and the
   final whole-epic review.
@@ -254,4 +254,4 @@ too.
 Return: `id`, `status` FIXED (or BLOCKED / BLOCKED_AUTH), `head`, `declined`: one line per
 declined finding with its reason (omit it when you declined nothing), and `evidenceOnly`: one line
 per finding resolved in the report alone (omit it when there is none), plus the fix report's
-optional `evidence` and `requiredLiveChecks` arrays.
+optional `evidence`, `requiredLiveChecks` and `failureAttribution` arrays.

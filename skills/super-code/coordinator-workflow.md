@@ -158,8 +158,9 @@ to the caller. Required reviews, measurements and human choices remain the calle
 
 `mergeCheck` is **optional**: the exact BUILD-ONLY command — compile or typecheck, envelope
 included (`cargo check --all-targets`, `tsc --noEmit`, `go build ./...`) — the merge agent runs on
-the merged tree at every serial merge. It is never a test command: no tests run per merge. It
-catches cross-branch compile seams no task's own tests can see (a sibling changed an API this task
+the merged tree at every serial merge. It is build-only by default: per-merge tests would
+serialize the merge lane, and the Finish sweep covers tests. Use a fast test only when the project
+has no build step, and say why in a friction note. It catches cross-branch compile seams no task's own tests can see (a sibling changed an API this task
 still calls; a fixture lacks a column a parallel task added) before more merges stack on top. A
 failing check gets one merge-check fix and a scoped review of it before the blocker path (see
 "Serial merge-back"). When
@@ -168,9 +169,10 @@ with none gets `'none'`, and no check runs. The `Launch:` line records the resol
 `none`. A `config.gate` from an older caller is ignored with a log line. Which command ran is on the ledger's `Launch:` and
 `Sweep:` lines.
 
-**Improvised dispatches.** Any dispatch the calling session writes itself (outside the builders) states
-its input paths, one output file, scope and out-of-scope, a checklist, and "one fresh agent, one job";
-the Workflow engine already dispatches every round fresh.
+**Improvised dispatches.** A dispatch the calling session writes itself (outside the builders) should
+be self-contained, since the agent has no session context: give it its input paths, where to write,
+scope and out-of-scope, and what done means (one fresh agent, one job). The Workflow engine already
+dispatches every round fresh.
 
 `edgeAuditCap` is **optional** — additive: how many dependency-edge audits one invocation may
 dispatch, default 3, `0` disables. Armed by two consecutive rounds whose peak in-flight stayed under
@@ -219,8 +221,8 @@ launch on line 1.
 
 `mechanical` and `triage` are deliberately separate roles: `triage` names the opus **judgment
 calls** — RESOLVE vs ESCALATE on a blocker bead (see "The blocker-bead path") and the edge
-audit's change judgment — and never means "the cheap one". `mechanical` is for dispatches with a fully-specified, no-improvisation procedure — no branching
-left to the dispatched agent's judgment: a literal CLI or script echo (`scripts/ready-in-tree`,
+audit's change judgment — and never means "the cheap one". Route a dispatch to `mechanical` (the cheap model) when the script pre-decides every branch of it:
+a literal CLI or script echo (`scripts/ready-in-tree`,
 `scripts/close-in-tree-epics`, `scripts/review-bead`, notifications,
 recording a clarification, discarding a cancelled task's worktree, applying an audit's safe edge
 cuts after re-checking them).
@@ -345,7 +347,7 @@ adapt it.
   return `{ids:[]}` **despite printing the matching tasks in the same turn**. Have it echo the
   verbatim output of a precise command and forbid reasoning: agents do the *work*, the script
   does the *sequencing*.
-- **Don't pipe a CLI's `--json` straight into a schema.** `bd ready --json` (and many `--json`
+- **Prefer plain output to piping a CLI's `--json` straight into a schema.** `bd ready --json` (and many `--json`
   flags) can emit the value plus trailing legend/warning text, so the agent's `JSON.parse` throws
   "Extra data". Prefer plain output + a `grep` for the handful of ids you actually need.
 
@@ -359,12 +361,10 @@ Done by the main session, not the Workflow:
    skill's base directory) for the launch args, and — when the caller declared no `config.sweep`
    and no `deferSweep` — the project's full test command (from `AGENTS.md`, the README, or CI
    config, with its execution envelope) as `config.sweep`; and, when no `config.mergeCheck` was
-   declared, the project's build-only compile/typecheck command (never a test command) as
-   `config.mergeCheck`, or `'none'` when the project has no such step. Read it off the CI build
-   matrix when there is one, and cover every build configuration CI compiles, chained with `&&`
-   (for Cargo at least the default features and `--all-features`: either alone misses a break the
-   other catches). Whether resolved or declared, if `mergeCheck` covers fewer configurations than
-   CI builds, say which are missing in a friction note before launching.
+   declared, the project's build-only compile/typecheck command as `config.mergeCheck` (build-only
+   by default, as §Coordinator contract says), or `'none'` when the project has no such step. It
+   should catch the compile breaks CI would, so read it off the CI build matrix when there is one;
+   name any CI configuration it skips in a friction note before launching.
 2. Create the **epic integration branch on its own worktree**, following
    `superpowers:using-git-worktrees` (project-local `.worktrees/`, verified git-ignored), **at the
    path `.worktrees/<integrationBranch>`, with any `/` in the branch name replaced by `-`** —
@@ -410,8 +410,9 @@ Done by the main session, not the Workflow:
    returned, or a file you can already read"), so first copy it, byte for byte, to your scratchpad
    (or the integration workspace, which is git-ignored) and launch the copy:
    `Workflow({scriptPath: '<copy>/coordinator.js', args})`, with the args from "Coordinator
-   contract" above. Relaunches reuse that copy; make a fresh one only after a definitions switch. Progress is visible via `/workflows`. The main session stays on
-   the run and does not end its turn at launch (SKILL.md's "Unattended runs"): it appends
+   contract" above. Relaunches reuse that copy; make a fresh one only after a definitions switch. Progress is visible via `/workflows`. Keep the
+   turn open after launch (SKILL.md's "Unattended runs"): nothing else reads the Workflow result,
+   logs friction or relaunches on a budget-cap stop. The main session appends
    friction-log entries from the coordinator's log (Finish, "Friction capture"), and when the
    Workflow returns it reads `stopReason` — `root-closed`, `ready-drained`, `stalled` or `closure-unconfirmed` go on to
    Finish; an agent-budget-cap end or a first outage stop gets a relaunch with `resumeFromRunId`,
@@ -419,10 +420,10 @@ Done by the main session, not the Workflow:
    Recovery is driven by the ledger and `bd ready`, not the Workflow cache: `resumeFromRunId` replays
    only the agent calls before the first concurrent fan-out, so it is an optimization, not the
    recovery path.
-5. **Permission check (mandatory).** Every dispatched agent runs commands under the harness
-   permission layer, and a refusal there is a dead end: the command never executes and no agent
-   can ask anyone. Before launching, probe each operation class the run uses, side-effect-free,
-   from the integration worktree:
+5. **Permission check.** Every dispatched agent runs commands under the harness permission layer,
+   and a refusal there is a dead end: the command never executes and no agent can ask anyone.
+   Before launching, confirm that the operation classes the run needs are permitted, with
+   side-effect-free probes from the integration worktree. For example:
    - worktree add/remove and `branch -D`: `git worktree add .worktrees/preflight-probe -b preflight-probe`,
      then `git worktree remove .worktrees/preflight-probe` and `git branch -D preflight-probe`;
    - `git rebase` and `git merge --no-ff`: in that throwaway worktree before removing it,
@@ -449,7 +450,8 @@ A Workflow loads its script once, so every coordinator edit costs stop + relaunc
 run that expects 4-6 relaunches for the agent-budget cap alone). For a **planned** relaunch —
 a coordinator edit, a config change — quiesce instead of killing:
 
-1. Do not stop mid-round. Watch `/workflows` (or the per-round detector line) for the in-flight
+1. Stop at a round boundary: a mid-round `TaskStop` destroys in-flight agents that
+   `resumeFromRunId` cannot replay. Watch `/workflows` (or the per-round detector line) for the in-flight
    count to drain — the natural window is after a round's last merge, before the next round's
    dispatches.
 2. Stop in that window, edit, relaunch with `resumeFromRunId` — every completed agent replays
@@ -747,7 +749,9 @@ or Task status. Original ledger/report text remains authoritative. The Resume re
 `task-<id>` merges git holds on the integration branch, so a landing whose ledger lines were lost
 (an outage during its append) is still known (see "Resume behavior").
 
-The ledger also carries additive `Recovery: <JSON>` lines. These compact records contain
+The ledger also carries additive `Recovery: <JSON>` lines, rendered by `recoveryLine()` in
+`./coordinator.js`, which rejects a record the Resume reader would treat as a gap
+(`dispatch-text ledger-line recovery` on the ordinary-subagent path). These compact records contain
 `{version:1,id,kind,operation,reason,evidence,data}`: `kind` is `hold`, `pending-closure`,
 `deferred`, or `fix`; `operation` is `record` or `clear`. An obligation is identified by
 `(kind,id)`; a clear names that same pair. Fix records are append-only, including a FIXED
@@ -835,42 +839,38 @@ fields and append-only fix history through reconciliation and later retries.
   exactly `subagent-driven-development/SKILL.md`'s Setup contract (the coordinator's `ledgerAppendPrompt` creates this header
   on the first append to a fresh epic's ledger, since there is no separate "create the ledger"
   dispatch). Every ledger line names **both** the plan ordinal and the bead id (an unmapped id —
-  see "Plan materialization" — has no ordinal and is logged as `Task ? (<bead id>): ...` instead):
-  - `Task <N> (<bead id>): complete (commits <base7>..<head7>, review clean)` — merged; the task
-    review found no Critical/Important issue. `<base7>` is `m.mergeBase`, the POST-rebase
-    merge-base the merge agent captures, never `r.base` (the pre-merge base the implementer reported): after
-    the rebase, `r.base..head` would include every commit other tasks merged meanwhile. `r.base`
-    stays the BASE arg for `review-package`, which runs before the rebase. `short(sha)` is the
-    first 7 characters.
-  - `Task <N> (<bead id>): complete (commits <base7>..<head7>, fix pass)` — merged after the one
-    fix pass addressed every Critical/Important finding.
-  - `Task <N> (<bead id>): complete (commits <base7>..<head7>, fix pass, 1 parked — reason: <declined> — finding: <finding>)`
-    — merged with findings the fix pass declined (wrong, or plan-mandated), with the fixer's
-    reasons. This is the `complete` line's parked variant, not a separate line kind; resume reads
-    it into `completed` and `parked`, and the final review triages it.
-  - `Task <N> (<bead id>): complete (already merged into <integration branch> …)` — a re-entered
-    task whose branch had already merged; the bead was closed, nothing re-reviewed.
-  - `Task <N> (<bead id>): pending retry — RESOLVE: <detail>` — a blocker bead got a first-time
-    RESOLVE verdict; the task gets exactly one bounded re-attempt — same-round via the RESOLVE
-    retry hook when it has a mapping row, next round otherwise (see "The blocker-bead path").
-  - `Task <N> (<bead id>): BLOCKED — <reason>` — the task is quarantined: triage ESCALATEd (or a
-    second RESOLVE for the same id bounced into an ESCALATE), whichever trigger produced the
-    blocker. `handleBlocker` writes this line once for every trigger.
-  - `Task <N> (<bead id>): released — blocker bead <id> closed` — a quarantined id left `escalated`
-    mid-run (see "Escalation"). Not terminal; resume ignores it.
-  - `Task <N> (<bead id>): fix pass <FIXED | BLOCKED> (<finding>[; report evidence only: <what>]; commits <a7>..<b7>)` — written by
-    `reviewAndFix` after the fix pass returns, alongside the terminal lines above. FIXED needs a new
-    head unless the fixer declined every finding or resolved it in the report alone (`evidenceOnly`:
-    the code was right, the report lacked evidence such as test output). Informational
-    for Metrics; resume does not use it (a restart re-runs the task from its workspace setup).
-  - `Task <N> (<bead id>): minor (deferred): <one-liner>` — one per Minor/⚠️ item, written at the
-    merge gate.
-  - `Task <N> (<bead id>): stacked on <id>[, <id>] (dispatched at implementation-done)` — the task
-    was cut on the named implemented-but-unmerged tasks (early unblock). Informational for Metrics.
-  - `Task <N> (<bead id>): cancelled (parent <id> <blocked | unsettled | cancelled>)` — a task it was
-    stacked on did not merge, so its attempt stopped and its worktree was discarded. Not terminal:
-    resume treats a `cancelled` last line as "not started", and the task dispatches again once bd
-    reports it ready.
+  see "Plan materialization" — has no ordinal and is logged as `Task ? (<bead id>): ...` instead).
+  The Task states have one renderer, `TASK_STATES` / `taskLine()` in `./coordinator.js` (beside
+  `LEDGER_LINE_RE`, the Resume reader's pattern); every writer in the script uses it, and the
+  ordinary-subagent path renders the same lines with `dispatch-text ledger-line task --state …`
+  (`ledger-line states` lists them). What each state means to its readers:
+  - `complete` — merged after a clean review or the one fix pass. Its range is
+    `<base7>..<head7>` from `m.mergeBase`, the POST-rebase merge-base the merge agent captures,
+    never `r.base` (which would include every commit other tasks merged meanwhile; `r.base` stays
+    the BASE arg for `review-package`, which runs before the rebase).
+  - `parked` — merged with findings the fix pass declined, with the fixer's reasons; it is the
+    `complete` line's parked variant (`parked finding` when tracker closure failed). Resume reads it
+    into `completed` and `parked`, and the final review triages it.
+  - `already-merged` — a re-entered task whose branch had already landed; the bead was closed,
+    nothing re-reviewed.
+  - `verification` — an independently reviewed no-change completion (no Git landing).
+  - `landed` — merged, tracker closure unconfirmed; Resume takes closure-only routing.
+  - `pending-retry` — a first-time triage RESOLVE: the task's one bounded re-attempt (same round
+    via the RESOLVE retry hook when it has a mapping row, next round otherwise).
+  - `blocked` — quarantined after triage ESCALATE, or a second RESOLVE for the same id bounced
+    into one; `handleBlocker` writes it once for every trigger.
+  - `blocked-auth`, `blocked-precondition` — quarantined for this run without a bead or triage (a
+    permission refusal; a precondition the task cannot repair). Their `BLOCKED` prefix makes the
+    next run retry them.
+  - `fix-pass` — the fix pass's FIXED or BLOCKED outcome, written by `reviewAndFix` beside the
+    terminal lines. FIXED needs a new head unless the fixer declined every finding or resolved it
+    in the report alone (`evidenceOnly`). Informational for Metrics; Resume does not use it.
+  - `minor` — one per Minor/⚠️ item, written at the merge gate.
+  - `stacked` — cut on implemented-but-unmerged tasks (early unblock). Informational for Metrics.
+  - `cancelled` — a stack parent did not merge, so the attempt stopped and its worktree was
+    discarded. Not terminal: Resume treats it as "not started", and the task dispatches again
+    once bd reports it ready.
+  - Every other state text is informational: Resume, Metrics and `scripts/ledger-digest` skip it.
   - Run-level lines that are not `Task` lines, so Resume and Metrics skip them: `Launch:`,
     `Detector: round N — …`, `Edge audit: round N — …` (every proposed change, marked safe or not),
     `Edge cut: <dependent> <- <blocker> · <kind> · applied | skipped (<reason>)`, `Recurring
@@ -973,8 +973,8 @@ Rules the dispatched agents carry, each from a measured failure:
   clean.** `review-package … HEAD` resolves `HEAD` against the cwd; from the integration worktree
   the range is empty. The script exits 3 on an empty range, and a reviewer that gets one reports
   status `INVALID`, meaning *the review did not happen*. The coordinator re-dispatches it once; a
-  second `INVALID` becomes `BLOCKED` through the ordinary blocker path, so triage sees a pipeline
-  defect. `INVALID` never reaches the fix pass.
+  second `INVALID` is a precondition hold (a human action, no triage; see "The blocker-bead
+  path"). `INVALID` never reaches the fix pass.
 - **Bulk commands are named as forbidden in every task prompt** (`authRefusalRule`): scripted
   multi-file edits over conflicted files, rewriting a branch ref other than the task's own, and
   stopping processes by name or pattern (`pkill`, `killall`). Live runs saw each refused and
@@ -993,10 +993,10 @@ Rules the dispatched agents carry, each from a measured failure:
   seam review): a stat diff and a full diff of their range restricted to `config.testPaths` or,
   absent that, a built-in default pathspec list covering `tests/**`, `test/**`, `spec/**`, nested
   `**/tests/**` etc., and bare/nested `*_test.*`/`*.test.*`/`test_*.*`/`*_spec.*`/`*.spec.*`
-  filename patterns (bare patterns catch a root-level `main_test.go`). A test deleted, skipped,
-  loosened, or whose expected values were edited to match the implementation, with no justification
-  in the brief, is Important. `Test changes: none` is valid only with the command stated; a
-  diff-command error is `INVALID`.
+  filename patterns (bare patterns catch a root-level `main_test.go`). A changed or removed test is
+  fine when the brief, the implementer's report or the merge notes give the reason; a test deleted,
+  skipped, loosened, or whose expected values were edited to match the implementation, with no
+  reason given, is Important. A diff-command error is `INVALID`.
 
 ### Plan materialization
 
@@ -1157,8 +1157,9 @@ worktree and branch, merge any stack parents, find `base`, run `scripts/already-
 branch and before a fresh cut, write the brief with `task-brief`, and run the project's setup step
 so the tests import this worktree's code (an editable install or workspace link pointing at another
 checkout is the hazard; a system toolchain is fine). It returns before implementing with
-`ALREADY_MERGED` (closed by a close-only step), `STACK_CONFLICT` (the task waits for its parents to merge) or `SETUP_FAILED` (routed to the blocker
-path like any BLOCKED, the cause as its finding); a review re-entry whose branch exists returns
+`ALREADY_MERGED` (closed by a close-only step), `STACK_CONFLICT` (the task waits for its parents to merge) or `SETUP_FAILED` (a precondition
+hold: the cause becomes a human action and the task is quarantined for this run, with no blocker
+bead or triage, since a re-dispatch meets the same workspace; see "The blocker-bead path"); a review re-entry whose branch exists returns
 `IMPLEMENTED` with `base` and `head` and implements nothing. An `IMPLEMENTED` report without `base`
 is treated as BLOCKED, since the review package diffs from it. The template carries the rest of the
 autonomous-mode contract (unattended default reading, status tokens, test evidence, scope fence,
@@ -1293,8 +1294,10 @@ independent by definition):
    merging and reports the overlap. The coordinator runs **one scoped seam review** of the rebased
    branch on exactly those files (the task review approved the task against a base the branch has
    since left), dispatches at most one fix on `NEEDS_FIX` (the fixer runs the tests covering the
-   overlapping files once and records them), then re-dispatches the merge as seam-cleared. No
-   overlap → no extra dispatch. The seam review is an integration check, not a second task review:
+   overlapping files once and records them), then re-dispatches the merge as seam-cleared. A seam
+   review that could not read its inputs returns `INVALID`: one fresh retry, then the task stays
+   unsettled for the next round, never a fix built from a review that did not happen. A permission
+   refusal (`BLOCKED_AUTH`) takes the auth-refusal route. No overlap → no extra dispatch. The seam review is an integration check, not a second task review:
    it looks only at how the task composes with what landed meanwhile. A rebase whose conflicts the
    merge agent resolved always overlaps, so the resolution itself gets this review. **A consumed
    producer counts as overlap too:** when an in-tree blocker this task depends on (not a stack
@@ -1302,13 +1305,14 @@ independent by definition):
    `consumes <id>` entry even with no file in common, and the seam review checks the consumer
    against the interface that producer now presents. Composition defects sit in the consumers of an
    interface, not in its file, and before this only the whole-epic review ever saw them.
-3. **Clean integration worktree, then a verified merge.** Before merging, `git status --porcelain
-   --untracked-files=all` in the integration worktree must be empty (git-ignored files don't appear;
-   projects should gitignore build artefacts rather than have them special-cased here). The one
-   thing the merge agent may remove is an untracked file the merge brings in with byte-identical
-   content (`git show <task branch>:<path> | cmp -s - <path>`); each removal is listed on a
-   `Merge-cleanup:` ledger line. Anything else left is a merge failure: nothing is merged or
-   deleted, and the remaining status lines go to the blocker bead. The merge
+3. **Clean integration worktree, then a verified merge.** Never delete or stash files in the
+   integration worktree that you can't attribute to this run, and never merge over them
+   (git-ignored files don't count; projects should gitignore build artefacts rather than have them
+   special-cased here). The one thing the merge agent may remove is an untracked file the merge
+   brings in with byte-identical content (`git show <task branch>:<path> | cmp -s - <path>`); each
+   removal is listed on a `Merge-cleanup:` ledger line. Anything else holds the merge lane for the
+   whole run (`integration-blocked`): nothing is merged or deleted, and the merge agent reports what
+   is there so the hold can say why it blocks. The merge
    (`git merge --no-ff --no-commit`) must exit 0 **and** leave a `MERGE_HEAD`; the agent reports
    both (`mergeExit`, `mergeHead`), and the coordinator fails closed on a `merged` or `check` result
    that lacks them — a refused or no-op merge is a failure, never `check pass` on an unchanged tree.
@@ -1318,8 +1322,9 @@ independent by definition):
    still lands, and the run's `humanActions` asks for a squash or rewrite before publishing.
 4. **Build-only merge check, no tests.** After the rebase (and any conflict resolution or seam
    fix), with the merge staged, the merge agent runs `config.mergeCheck`
-   exactly as declared on the merged tree. It compiles or typechecks; it never runs tests (the
-   implementer ran the task's tests; the sweep at Finish runs the full suite). No declared check →
+   exactly as declared on the merged tree. It compiles or typechecks (build-only by default, as
+   §Coordinator contract says: the implementer ran the task's tests, and the sweep at Finish runs the
+   full suite). No declared check →
    nothing runs. A check killed before its verdict (the agent's tool timeout, a signal) is
    `check aborted`: no result, never a failure — the merge is re-dispatched once with no fix,
    triage or blocker, and a second abort leaves the task unsettled for the next round (a slowness
@@ -1329,10 +1334,12 @@ independent by definition):
    signature this task changed), which the textual merge and the same-file seam review both miss.
    The merge agent aborts and reports the error output (no bead). The coordinator dispatches one
    **merge-check fix** (implementer tier: the check command, the errors, the brief and report paths;
-   it may edit whatever files the errors name, with the smallest change; adapting a call site, test
-   call or fixture to the new signature is the intended case; no deleted, skipped or loosened
-   assertion), then one scoped read-only **review of that fix**, then re-dispatches the merge,
-   which re-runs the check. This is the task's one seam fix: if a same-file seam fix already ran for
+   it may edit whatever files the errors name, with the smallest adaptation by default; adapting a
+   call site, test call or fixture to the new signature is the intended case, and an assertion
+   change the signature needs is stated in its report), then one scoped read-only **review of that
+   fix**, which judges whether the adaptation is faithful, then re-dispatches the merge, which
+   re-runs the check. A fix review that could not read the fix diff returns `INVALID`, which leaves
+   the task unsettled for the next round rather than rejecting an unreviewed fix. This is the task's one seam fix: if a same-file seam fix already ran for
    this merge, a failing check goes straight to the blocker path.
 5. On a passing check (or none), commit the merge into the integration branch, then `bd close <id>`
    (a leaf-task close; epic closure is the separate fixpoint step in "The coordinator loop") and,
@@ -1364,22 +1371,23 @@ independent by definition):
    bead (unless the fixer filed one) with the check command, its errors and the diagnosis. Nobody
    edits code or tests at the merge to go green.
 
-**A `Merge:` ledger line records every merge attempt:**
+**A `Merge:` ledger line records every merge attempt.** Its one renderer is `mergeLine()` in
+`./coordinator.js` (`dispatch-text ledger-line merge` for the ordinary-subagent path), and its
+reader is Metrics' `MERGE_METRICS_RE` beside it; the shape is
 
 ```
 Merge: <bead-id> — rebase <clean | conflict: N files> · seam-review <none | cleared | fixed> · check <pass | fail→fixed | fail | none>
 ```
 
-with a trailing ` → blocker` on the failure path, or ` → auth-refused` when the permission layer
+with a trailing ` → blocker` on the failure path, ` → auth-refused` when the permission layer
 refused the merge agent's commands (written before the quarantine, so an unresolved rebase conflict
-still counts). On success the merge agent appends it itself,
+still counts), or ` → held: <cause>` when the merge lane is held. On success the merge agent appends it itself,
 with the completion line, as the last step of its dispatch (`mergePrompt`'s LEDGER step: the
 coordinator hands it both lines with `<REBASE>` and `<RANGE>` left for the values only it
 measures, and leaves out the completion line for a parked task, whose line carries fixer free
 text); a merge agent that does not report `ledgerAppended` gets the same lines written from its
 reported fields in the task's `ledger:<id>` flush. The failure-path line always goes in that
-flush, before the blocker outcome. It is raw rather than built by `ledgerLine()` (that helper's
-`Task <N> (<id>):` prefix names a task outcome; this line names a merge attempt). `rebase` is the merge agent's `rebaseConflictFiles`
+flush, before the blocker outcome. `rebase` is the merge agent's `rebaseConflictFiles`
 report (0 → `clean`); `seam-review` is `none` unless step 2 ran (`cleared` when it came back CLEAN,
 `fixed` when its one fix ran); a merge that removed byte-identical untracked copies first adds a
 `Merge-cleanup: <id> — removed … : <paths>` line in the same dispatch; merge-agent `notes`
@@ -1397,20 +1405,25 @@ Metrics' `ledger-check` shows the gap.
 Anything that cannot proceed becomes a beads issue, never a silent retry and never a hard stop:
 
 - **Triggers:** an implementer or fixer that cannot proceed within its dispatch (it files the
-  bead itself), a merge whose conflict resolution fails (the merge agent files the bead), a
-  review package invalid twice or an uncommitted implementer (the coordinator's missing-bead
-  fallback files it with the diagnosed cause), or the planner leaving a ready id unmapped
+  bead itself), a merge whose conflict resolution fails (the merge agent files the bead), an
+  uncommitted implementer (the coordinator's missing-bead fallback files it with the diagnosed
+  cause), or the planner leaving a ready id unmapped
   (`unplannedBlockerPrompt`, carrying the planner's `missingDecision`).
 - **Not a trigger: a harness permission refusal** (issue #3 defect 3). A refused command never
   executed and no agent can lift the refusal, so a bead about it only spends a triage pass to
   learn that (measured: the same blocker re-filed four times across two invocations). The agent
   reports `BLOCKED_AUTH` instead; `handleAuthRefusal` logs, quarantines the task for this run,
-  and continues — no bead, no triage. Nor is a second `INVALID` review package a trigger in its
-  own right: it becomes an ordinary `BLOCKED` (the missing-bead fallback files the bead), because
-  there a triage agent genuinely has something to decide.
+  and continues — no bead, no triage. A reviewer's refusal (task, seam or merge-check fix review)
+  routes the same way.
+- **Not a trigger: a precondition the task cannot repair.** A `SETUP_FAILED` workspace setup and a
+  task review `INVALID` twice (the review package or the reviewer's environment failed) meet the
+  same state on every re-dispatch, and triage has no option that changes it: RESOLVE would spend
+  the retry re-implementing against it. `handlePrecondition` records the cause as a human action,
+  quarantines the task for this run with a `BLOCKED-PRECONDITION` line (which the next run retries,
+  like `BLOCKED-AUTH`), and continues — no bead, no triage, no retry spent.
 - **Bead shape:** a `bd create` with **the `blocker` label and NOTHING else — no `sp:` label, no
   `--parent`, no other label** — body stating the task id, what failed, and what was tried.
-  Confirm flags with `bd create --help`. The label-only rule is what keeps a blocker bead
+  The label-only rule is what keeps a blocker bead
   unreachable as work: the ready query excludes it by label (`--exclude-label blocker`, both the
   fast path and the fallback — see `scripts/ready-in-tree`) and the planner's `bd children` walk can't find
   it without a parent edge. Both halves failed live before this rule was enforced in the filing
@@ -1427,8 +1440,9 @@ Anything that cannot proceed becomes a beads issue, never a silent retry and nev
   - `RESOLVE: <clarification>` → the clarification is recorded on the bead (`bd comment`; the
     implement dispatch tells every implementer to read `bd comments <id>` as binding context) and
     the task is re-dispatched — **in the same round** when it has a mapping row (the RESOLVE
-    retry hook in `./coordinator.js`), next round otherwise. Use only when the answer is genuinely derivable from the
-    existing plan/beads. **Bounded to one retry per id** (`pendingRetry`, tracked in
+    retry hook in `./coordinator.js`), next round otherwise. RESOLVE when the plan, beads, code or
+    a sound engineering default settles it; ESCALATE what only the user can decide or supply.
+    **Bounded to one retry per id** (`pendingRetry`, tracked in
     `handleBlocker`): if the *same* id triggers the blocker-bead path again after a RESOLVE — the
     clarification didn't fix it — the second occurrence is treated as `ESCALATE` regardless of
     what this round's triage verdict says, so a bad clarification can spin at most one extra round
@@ -1437,7 +1451,7 @@ Anything that cannot proceed becomes a beads issue, never a silent retry and nev
     (the coordinator never closes an escalated blocker), so the no-progress guard sees real
     termination, where an unbounded RESOLVE would not.
   - `RESOLVE` with `waitFor: <bead>` → the task needs that in-tree bead to land first, not a
-    clarification. The coordinator adds the edge (below), writes `waiting on <bead>` to the ledger,
+    clarification. The coordinator adds the edge (below), which its `Edge add:` ledger line records,
     and holds the task until the bead lands; the one-retry budget is not spent. Before this, a
     correct "re-dispatch only after X merges" was re-dispatched at once, blocked again, and the
     one-retry bound quarantined it.
@@ -1473,7 +1487,7 @@ On `ESCALATE`, the run **does not freeze**:
 
 **Release.** When bd reports a quarantined id ready again, the round head asks bd (one mechanical
 `blocker-check` dispatch) whether the blocker bead it was escalated on is closed. If it is, the id
-leaves `escalated`, gets a `released — blocker bead <id> closed` ledger line and a fresh attempt
+leaves `escalated` (a `RELEASED` log line) and gets a fresh attempt
 this round, so a blocker a human or the caller closes mid-run needs no relaunch. A null check
 releases nothing. `BLOCKED-AUTH` ids record no blocker bead and stay quarantined.
 
@@ -1578,9 +1592,10 @@ On guard failure, stop the writer with unavailable output and the command/error;
 returns exit 2 with cause prefixed `review source guard:`. That refusal preserves the partial
 bundle and leaves `reviewPath` null, without a direct-input fallback that could omit its findings.
 An ordinary assembler failure retains the existing fallback. This adds no dispatch. Task review carries the implementer's
-captured head; seam/check-fix reviews carry the merge/fixer head. Source reads use `git show
-<head>:<path>`; filesystem views use unique review-owned detached worktrees, with separate mutable
-output/temp directories. Observed caller commit/status differences carry evidence without
+captured head; seam/check-fix reviews carry the merge/fixer head. Review that captured head, not
+the moving caller checkout, and never alter the caller checkout: `git show <head>:<path>`, or a
+unique review-owned detached worktree with separate mutable output/temp directories, are ways to
+do it. Observed caller commit/status differences carry evidence without
 assigning cause from differences alone or restoring the caller checkout.
 
 **The final review is size-switched.** After the Metrics re-read and before its append, one
@@ -1703,10 +1718,10 @@ A project run typically adapts `./coordinator.js` — extra reporters, project g
 Rules from measured adaptations (a 198-bead run, issue #2; its second half, issue #3; a 100-bead
 training-preflight run, issue #4), for the adapting session:
 
-- **Write targets in any dispatch you compose go inside the task's own worktree.** Give a
-  write-capable task agent the paths it should WRITE (code, evidence, reports, scratch) relative to
+- **Keep a composed dispatch's write targets out of the integration worktree.** Untracked files
+  left there make every later merge fail its clean check. Give a write-capable task agent the paths it should WRITE (code, evidence, reports, scratch) relative to
   its task worktree, or as absolute paths inside it; the only other write targets are the
-  git-ignored plan-workspace files the script names. An integration-worktree absolute path may
+  task temp root and the git-ignored plan-workspace files the script names. An integration-worktree absolute path may
   appear in a task dispatch only as a read-only reference, labelled as such (the script's
   `writeFence()` does this). An agent told to write "under ${RUN}/…" with RUN the integration
   worktree writes untracked files there, and the next `git merge` refuses — every later task then
@@ -1714,16 +1729,16 @@ training-preflight run, issue #4), for the adapting session:
   special-case them.
 
 - **A measurement of record needs a validity floor.** Any reporter you add whose numbers feed
-  decisions (bisect candidates, baselines, round gates) must assert its own sample validity
-  before printing a counts line: collected/sampled count checked against the recorded baseline or
-  the previous round, and `MEASUREMENT INVALID: <cause>` emitted instead of counts when the check
-  fails. Measured live: a full-suite reporter printed `0 passed / 1 failed` for ten straight
+  decisions (bisect candidates, baselines, round gates) should detect an implausible sample
+  before printing a counts line (the collected count against the recorded baseline or the
+  previous round, say) and print `MEASUREMENT INVALID: <cause>` instead of counts; the Sweep
+  parser reads that token. Measured live: a full-suite reporter printed `0 passed / 1 failed` for ten straight
   rounds against a ~7,900-test suite — a collection error, not a result — and nothing compared it
   to the recorded 4,425-pass baseline; a run collecting ~0.01% of the suite is worse than no
-  measurement because it is indistinguishable from a green one. For pytest-family suites, pass
-  `--continue-on-collection-errors` and carry the collection-error count as a first-class field.
-- **Port upstream's hunks; don't rebuild and re-graft.** When the script advances under a
-  live adaptation, compare sizes before choosing a direction: the script's delta (hunks
+  measurement because it is indistinguishable from a green one.
+- **Prefer porting upstream's hunks to rebuilding and re-grafting** when the local adaptation
+  outweighs the script's delta. When the script advances under a live adaptation, compare sizes
+  before choosing a direction: the script's delta (hunks
   changed) versus your local adaptations' line count. Measured live: script delta 13 hunks
   (+224/−34) against local adaptations rewriting ~80% of a 1,479-line base — the targeted hunk
   port reached the identical end state with ~5× less transcription and left the live-validated
@@ -1735,18 +1750,18 @@ training-preflight run, issue #4), for the adapting session:
   (measured: cache at one version while the repo had advanced seven) — the stamp dates every
   journal against the code that actually ran, making cache-vs-repo skew visible instead of
   inferred.
-- **Read dependency edges from the bulk dump only.** `bd show --json`'s dependencies field
+- **Prefer the bulk dump for dependency edges.** `bd show --json`'s dependencies field
   underreports blocking edges (verified bd 1.0.5: per-bead `show` returned no usable edges where
   `bd list --json` did) — a `(none)` from `show` is not evidence of absence. Any adaptation that
-  reasons about the graph reads edges from `bd list --json`.
-- **A gate that diffs failing sets needs a known-red artifact and a merge-base stamp** (issue #3
-  defects 4 and 5). The script runs no per-merge gate; an adaptation that adds one and compares
-  the branch's failing node ids against the merge-base's must also carry (a) a run-scoped
-  `expected-failures` artifact of `{node id, owning bead, ruling}` for tests left red *by
-  ruling* — the gate reports such an id as `known-red (bead X)` rather than blocking, and
-  **errors when the owning bead closes while the entry remains** (never a general mute); and
-  (b) the merge-base SHA on every gate verdict and every blocker it files, with the merge-base
-  failing set measured once per run into an artifact rather than assumed. Measured: a test red
+  reasons about the graph should read edges from `bd list --json`.
+- **A gate that diffs failing sets must tell known-red from new and stamp its merge-base**
+  (issue #3 defects 4 and 5). The script runs no per-merge gate; an adaptation that adds one and
+  compares the branch's failing node ids against the merge-base's needs a way to tell tests left
+  red *by ruling* from new failures, without becoming a general mute, and the merge-base SHA it
+  compared against on every verdict and blocker it files. The design is the adapter's; one that
+  worked is a run-scoped `expected-failures` artifact of `{node id, owning bead, ruling}` that
+  errors when the owning bead closes while the entry remains, with the merge-base failing set
+  measured once per run. Measured: a test red
   by ruling was recorded only in a commit message and bead comments, so a fresh agent re-derived
   the whole analysis within the hour and filed a blocker against a merge-base already
   superseded; separately, the recorded standing baseline understated the true one by one
@@ -1768,9 +1783,9 @@ training-preflight run, issue #4), for the adapting session:
 - **Expensive once-per-branch reporters run after the final adversarial review, against the SHA
   that lands** (issue #4 defects 7 and 8). A reporter started after the last merge but before
   the whole-branch roast measures a tree that may not land: measured, one was stopped mid-run
-  because the roast then found Blocking defects. Order: final roast → fix → sweep/reporter,
-  stamp every reporter result with the tip SHA it ran against, and treat a stamp that no longer
-  matches the branch tip as invalid rather than stale-but-fine. When the branch does not land
+  because the roast then found Blocking defects. Run expensive reporters on the SHA that lands
+  (final roast → fix → sweep/reporter is the usual order), stamp each result with the tip SHA it
+  ran against, and treat a stamp that no longer matches the branch tip as invalid. When the branch does not land
   alone (a prerequisite branch lands with it), materialise the combined candidate tree first —
   measured: two independently reviewed branches produced 13 conflicts plus dead tests and stale
   runbook policy from *clean* auto-merges — review the conflicts and the relevant clean merges,
@@ -2084,10 +2099,9 @@ function-call argument before `pick` is ever entered, so the broken builder ran 
 `dryRun`. `pick` now takes `() => real` and only invokes it on the non-dryRun branch (see the
 `./coordinator.js`), which stops a broken or still-undefined prompt builder from crashing a dryRun that
 was never going to need its output — but that fix narrows the blast radius, it doesn't replace
-verification. Before trusting a structural edit to this script, do more than `node --check`: grep
-the called identifiers against the defined ones (`function <name>` and top-level `const <name> =`)
-and confirm every call site resolves, then actually run the dryRun — a parse pass and a stub-key
-lookup are not proof the script executes.
+verification. Verify a structural edit to this script by running
+`tests/super-code/test-coordinator-replay.sh` (the dryRun) and the replay harness: a parse pass
+does not catch an undefined reference, and a stub-key lookup is not proof the script executes.
 
 **And a parse check is not a literal-boundary check either** (issue #2 defect 7, distinct from
 the undefined-helper failure above). A raw backtick inside prose inserted into a template literal
@@ -2105,11 +2119,9 @@ recorded-not-illustrative discipline as the dispatch counts. (For a from-scratch
 no baseline to compare against, the applicable form is the escaping rule alone: no raw backtick
 in any inserted prose, ever.)
 
-Required **once at implementation** and **after any structural coordinator edit**: loop order,
-the Close/Ready round shape, the scheduler, merge-back sequencing, review/fix-pass routing, or
-blocker routing.
-**Data edits skip it** — roster/prompt/tier edits (which model a role uses, prompt wording, the
-concurrency cap's numeric value) are trivial by construction and can't silently break topology.
+Re-run the dryRun after any structural coordinator edit: loop order, the Close/Ready round shape, the
+scheduler, merge-back sequencing, review/fix-pass routing, or blocker routing. The replay harness
+covers prompt text too, so run it after a prompt edit as well.
 
 **A recorded baseline is evidence only for the exact script revision it ran against.** Every
 "Confirmed" run-id/agent-count/return-value writeup in this doc is tied to the script as it existed
@@ -2254,8 +2266,8 @@ missing-bead fallback (`missing-blocker:<id>`) are not exercised by these scenar
   `{completed:["bd-102","bd-101","bd-105"], escalated:["bd-103","bd-104"], pendingRetry:[], parked:[],
   stalled:false, stopReason:"ready-drained"}` (bucket order follows completion order).
 
-If any assertion fails, fix `./coordinator.js` (the canonical script) and
-re-run before committing the fix.
+A failing assertion means the script or the assertion is wrong: fix whichever is, re-run, then
+commit.
 
 ### Final-review size switch scenarios (replay harness, live-sim)
 
@@ -2354,7 +2366,8 @@ The final-review dispatches carry `FINAL_VERDICT`
 (`{verdict, path}`; `review` is the verdict line), the stub `STUB_WRITTEN`, the assembler `ASSEMBLED`. `sweep` carries `SWEEP_SUMMARY`, and its line must match a
 measurement form (counts, `PASS|FAIL` for a non-test command, or `MEASUREMENT INVALID:`) or it is
 recorded as `SWEEP UNAVAILABLE` — an agent's interim status once reached the final reviewer as the
-branch's measurement. Don't add schemas to force the rest into a shape they don't need.
+branch's measurement. Schema-less dispatches are read only for null; add a schema only where the
+engine reads fields.
 
 **What this dryRun proves and does not prove:** it proves **coordinator topology** — dispatch
 order, the sliding-window scheduler, the serial merge gate, blocker-bead routing (ESCALATE and

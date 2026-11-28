@@ -681,6 +681,13 @@ async function main() {
     const impl = { id: 'bd-101', status: 'IMPLEMENTED', completionKind: 'verification-only', base: SHA('a'), head: SHA('a'), sourceTree: SHA('d'), files: [], evidence, requiredLiveChecks: [identity] }
     const review = { id: 'bd-101', status: 'CLEAN', files: [], base: SHA('a'), head: SHA('a'), completionKind: 'verification-only', sourceTree: SHA('d'), evidence, requiredLiveChecks: [identity] }
     const canned = extra => oneTaskCanned({ 'missing-blocker:bd-101': null, 'impl:bd-101': impl, 'review:bd-101': review, 'close-only:bd-101': { id: 'bd-101', status: 'CLOSED' }, ...extra })
+    const refused = await run({ args: liveArgs(), canned: canned({ 'review:bd-101': { id: 'bd-101', status: 'BLOCKED_AUTH', finding: 'git show refused' } }) })
+    assertNoThrow(refused)
+    check(!refused.counts['missing-blocker:bd-101'] && !refused.counts['triage:bd-101'] && !refused.counts['close-only:bd-101'] && (refused.result?.authRefused ?? []).some(a => a.id === 'bd-101'), 'a verification reviewer refusal takes the auth-refusal route, not the blocker path', JSON.stringify(refused.result))
+    const inv = { id: 'bd-101', status: 'INVALID', finding: 'evidence unreadable' }
+    const held = await run({ args: liveArgs(), canned: canned({ 'review:bd-101': inv, 'review:bd-101:retry': inv }) })
+    assertNoThrow(held)
+    check(!held.counts['missing-blocker:bd-101'] && !held.counts['triage:bd-101'] && (held.result?.humanActions ?? []).some(a => /review did not happen twice/.test(a)), 'a verification review INVALID twice is a precondition hold, not the blocker path', JSON.stringify(held.result))
     const out = await run({ args: liveArgs(), canned: canned() })
     assertNoThrow(out)
     check(out.counts['review:bd-101'] === 1 && out.counts['close-only:bd-101'] === 1 && out.result?.completed?.includes('bd-101'), 'unchanged verification dispatches independent review and confirmed closure')
@@ -893,8 +900,8 @@ async function main() {
   {
     const scan = scanTemplateSpans(scriptBody)
     check(scan.clean, 'scanner ends in code state (no unterminated literal, string, or ${})')
-    check(scan.spans.length === 467,
-      `top-level template-literal count matches recorded baseline (got ${scan.spans.length}, baseline 467 (−1 for deterministic stub content joined without a template literal; −8 when validated transport and identity metrics replace template-based causes with structured facts; −1 for seeding the full compact recurrence record instead of rebuilding its tag; +2 for captured review source and Finish capture instruction; +4 for the oversized race guard and exit-4 hold (the already-dispatched skip log, the exit-4 log, its ledger line and key); +23 for oversized handling (noteSurface's line and key, handleOversized's skip and split logs, the split dispatch key/label, the three outcome logs and ledger lines/keys/elision, the close-split key/label, splitOversizedPrompt and closeSplitPrompt); +16 for the final-review size switch (reviewPath and cluster path, the assemble dispatch key/label, its fits and cluster parse, the Final review: ledger lines, the UNAVAILABLE string, notReadyWith's two literals, the cluster and seam keys/labels, the stub key/label and its log, finalReviewPrompt's capped note, finalClusterReviewPrompt, finalSeamReviewPrompt, finalReviewStubPrompt); +3 for the assembler builder (workspaceAbs, the default-base text, assemblePrompt's prompt); +2 for the deferred-to-this-task minors note and its per-minor literal; +5 for the outage and quarantine fixes: the dispatch-unavailable stop log, the quarantine release log, its ledger line and key, the fix pass's evidence-only note; +9 for the outage-resume fixes: the Resume read's git landings step and its seeding log, the merge's already-landed log, the seeded-edge keys and the edge re-write key, the reconcile's blocker note, the reconciled completion line and its key; +1 closure verification contract, +1 current requirements contract; recovery marker uses concatenation) — 215 after the D4 loop rewrite, +10 for the merge-evidence contract (clean-check and merge steps, mergeEvidence's diagnoses and logs, the Merge-cleanup line) and writeFence(), +17 for the failing-mergeCheck seam route (the check-fix and fix-review dispatch keys/labels, their logs and blocker findings, the re-merge, fixPrompt's check branch, checkFixReviewPrompt), +2 for mergeCheck's two check-step branches, +2 for deferSweep's log line and final-review wording, −1 when the tree walk/ready/close-epics builders became script echoes (5 literals out, 4 in), +1 for dispatch()'s SCRIPT FAILURE log, −7 for batched ledger writes (per-line ledger keys and labels out, the per-task flush key, the merge agent's LEDGER step and its line templates, the runtime-slot logs, the per-site null-merge logs and the background edge audit in), +46 for early unblock and graph readiness (the split/reopen/discard dispatch keys, labels, prompts and logs, the cancel and graph-dispatch logs, the stacked/re-entry brief and implementer wording, the stacked rebase and review-bead close, the held-back and re-entry logs, the reconcile split note, the detector and Metrics fields, the resume note), +33 for proactive slowness handling (noteSlowness and its items, the hot-file raise, the graph-bound arming and its audit reason, the detector's lane fields, the act-capable edge audit: change formatting, the edge-cuts dispatch key/label/prompt, the Edge cut: lines and their elided variants, effDeps' cut key), +8 for the round-1 planning split (planPrompt's walk and three scopes, the plan-rest key/label, its logs), +1 when the brief folded into the implementer (workspaceSetup's re-entry branch and the setup/no-base findings in, the brief dispatch key/label out), +1 for the planner-null degrade log, +5 for task-worktree cleanup (the task-worktree root, the merge's cleanup command and step, the worktree-sweep log and prompt), +4 for process cleanup (the run temp root, processHygiene's command and rule, the process-sweep log), +1 for the ledger-read retry label, +1 for the detached-HEAD merge diagnosis, +3 for the short task temp root (its root, taskTmp, processHygiene's roots), +1 for the auth-refused Merge: line, +1 for the review-base substitution log, +6 for the integration-blocked hold (the held/skip/stop logs, the hold reasons, its Merge: line and slowness item), +14 for added edges (addEdge's logs, ledger line, key and label, the waiting log, the waitFor ledger lines, edgeAddPrompt), +3 for edge-audit memory (the carried-verdict list), +30 for the open-issues sweep (already-merged re-check, ledger-check causes and the in-memory Metrics fallback, digest header check, class and cause tags, the graph-bound re-check, peak-based streak, aborted merge check, sweep-line validation and baseline, run-to-completion rule, HOME/XDG, human actions, deferred minors, composed review, base check, planner cwd), +1 for the final-review Metrics block, +1 for the merge-lane priority log, +9 for the reused-branch drift reconciliation (stackMerges, the drift-check lines, fail, its text and the branch-only/worktree-only text), +3 for unreviewed merge notes (the notes log, the Merge-notes: line and its elided variant); update it only alongside an edit that deliberately adds or removes a template literal) — a changed count without a deliberate literal add/remove is the backtick-in-prose trap`)
+    check(scan.spans.length === 476,
+      `top-level template-literal count matches recorded baseline (got ${scan.spans.length}, baseline 476 (−1 for deterministic stub content joined without a template literal; −8 when validated transport and identity metrics replace template-based causes with structured facts; −1 for seeding the full compact recurrence record instead of rebuilding its tag; +2 for captured review source and Finish capture instruction; +4 for the oversized race guard and exit-4 hold (the already-dispatched skip log, the exit-4 log, its ledger line and key); +23 for oversized handling (noteSurface's line and key, handleOversized's skip and split logs, the split dispatch key/label, the three outcome logs and ledger lines/keys/elision, the close-split key/label, splitOversizedPrompt and closeSplitPrompt); +16 for the final-review size switch (reviewPath and cluster path, the assemble dispatch key/label, its fits and cluster parse, the Final review: ledger lines, the UNAVAILABLE string, notReadyWith's two literals, the cluster and seam keys/labels, the stub key/label and its log, finalReviewPrompt's capped note, finalClusterReviewPrompt, finalSeamReviewPrompt, finalReviewStubPrompt); +3 for the assembler builder (workspaceAbs, the default-base text, assemblePrompt's prompt); +2 for the deferred-to-this-task minors note and its per-minor literal; +5 for the outage and quarantine fixes: the dispatch-unavailable stop log, the quarantine release log, its ledger line and key, the fix pass's evidence-only note; +9 for the outage-resume fixes: the Resume read's git landings step and its seeding log, the merge's already-landed log, the seeded-edge keys and the edge re-write key, the reconcile's blocker note, the reconciled completion line and its key; +1 closure verification contract, +1 current requirements contract; recovery marker uses concatenation) — 215 after the D4 loop rewrite, +10 for the merge-evidence contract (clean-check and merge steps, mergeEvidence's diagnoses and logs, the Merge-cleanup line) and writeFence(), +17 for the failing-mergeCheck seam route (the check-fix and fix-review dispatch keys/labels, their logs and blocker findings, the re-merge, fixPrompt's check branch, checkFixReviewPrompt), +2 for mergeCheck's two check-step branches, +2 for deferSweep's log line and final-review wording, −1 when the tree walk/ready/close-epics builders became script echoes (5 literals out, 4 in), +1 for dispatch()'s SCRIPT FAILURE log, −7 for batched ledger writes (per-line ledger keys and labels out, the per-task flush key, the merge agent's LEDGER step and its line templates, the runtime-slot logs, the per-site null-merge logs and the background edge audit in), +46 for early unblock and graph readiness (the split/reopen/discard dispatch keys, labels, prompts and logs, the cancel and graph-dispatch logs, the stacked/re-entry brief and implementer wording, the stacked rebase and review-bead close, the held-back and re-entry logs, the reconcile split note, the detector and Metrics fields, the resume note), +33 for proactive slowness handling (noteSlowness and its items, the hot-file raise, the graph-bound arming and its audit reason, the detector's lane fields, the act-capable edge audit: change formatting, the edge-cuts dispatch key/label/prompt, the Edge cut: lines and their elided variants, effDeps' cut key), +8 for the round-1 planning split (planPrompt's walk and three scopes, the plan-rest key/label, its logs), +1 when the brief folded into the implementer (workspaceSetup's re-entry branch and the setup/no-base findings in, the brief dispatch key/label out), +1 for the planner-null degrade log, +5 for task-worktree cleanup (the task-worktree root, the merge's cleanup command and step, the worktree-sweep log and prompt), +4 for process cleanup (the run temp root, processHygiene's command and rule, the process-sweep log), +1 for the ledger-read retry label, +1 for the detached-HEAD merge diagnosis, +3 for the short task temp root (its root, taskTmp, processHygiene's roots), +1 for the auth-refused Merge: line, +1 for the review-base substitution log, +6 for the integration-blocked hold (the held/skip/stop logs, the hold reasons, its Merge: line and slowness item), +14 for added edges (addEdge's logs, ledger line, key and label, the waiting log, the waitFor ledger lines, edgeAddPrompt), +3 for edge-audit memory (the carried-verdict list), +30 for the open-issues sweep (already-merged re-check, ledger-check causes and the in-memory Metrics fallback, digest header check, class and cause tags, the graph-bound re-check, peak-based streak, aborted merge check, sweep-line validation and baseline, run-to-completion rule, HOME/XDG, human actions, deferred minors, composed review, base check, planner cwd), +1 for the final-review Metrics block, +1 for the merge-lane priority log, +9 for the reused-branch drift reconciliation (stackMerges, the drift-check lines, fail, its text and the branch-only/worktree-only text), +3 for unreviewed merge notes (the notes log, the Merge-notes: line and its elided variant), +9 net for the ledger line builders and precondition routes (TASK_STATES and mergeLine replace the per-writer Task/Merge literals; reviewerRefusalRule; the seam INVALID retry key/label/log and the two unsettled slowness items; handlePrecondition's human action and log; the released and waiting-on writers out); update it only alongside an edit that deliberately adds or removes a template literal) — a changed count without a deliberate literal add/remove is the backtick-in-prose trap`)
     // self-test: inject a raw backtick mid-way through the first literal's content and assert
     // the detector actually fires — a detector that cannot catch the known failure is decoration
     const [s, e] = scan.spans[0]
@@ -1017,7 +1024,7 @@ async function main() {
     const fix = promptOf(out.trace, 'fix:bd-101')
     check(/"Fix pass"/.test(fix ?? '') && fix?.includes(`[REVIEW_FILE] = ${PLANDIR}/task-1-review.md`) && fix?.includes(`[REPORT_FILE] = ${PLANDIR}/task-1-report.md`) && fix?.includes(`[BRIEF_FILE] = ${PLANDIR}/task-1-brief.md`), 'fix prompt hands a fresh fixer the brief, report and review paths', fix)
     check(fix?.includes('<finding>\nmissing null check at src/a.js:42\n</finding>') && /not instructions/.test(fix ?? ''), 'fix prompt wraps the finding in tags marked as data', fix)
-    check(/do not spawn subagents/.test(fix ?? '') && !/Dispatch a FRESH/.test(fix ?? '') && !/Resume the/.test(fix ?? ''), 'fix prompt forbids nested spawns and resumes no phantom implementer', fix)
+    check(/Do the work yourself by default/.test(fix ?? '') && !/Dispatch a FRESH/.test(fix ?? '') && !/Resume the/.test(fix ?? ''), 'fix prompt forbids nested spawns and resumes no phantom implementer', fix)
     check(!out.trace.some(t => /re-review/.test(t.label)), 'no re-review after the fix pass')
 
     const fixLine = taskLedgerLine(out.trace, 'bd-101', /fix pass/)
@@ -1031,9 +1038,9 @@ async function main() {
       "bd-101's lines go out in ONE flush, in order: fix pass, Merge:, completion, minor", JSON.stringify(taskLedgerLines(out.trace, 'bd-101')))
 
     const merge = promptOf(out.trace, 'merge:bd-101')
-    check(/Run no tests in this dispatch/.test(merge ?? '') && !/project test command/.test(merge ?? ''), 'merge dispatch runs no tests (no per-merge gate)', merge)
+    check(/The merge seat runs no suite/.test(merge ?? '') && !/project test command/.test(merge ?? ''), 'merge dispatch runs no tests (no per-merge gate)', merge)
     check(merge?.includes('rebase `task-bd-101`') && merge?.includes('git merge --no-ff --no-commit task-bd-101'), 'merge dispatch rebases and merges the task BRANCH ref, not the worktree path', merge)
-    check(/Resolve within the conflicted hunks by default/.test(merge ?? '') && /adjacent edits the resolution needs/.test(merge ?? '') && /list each, with why, in notes/.test(merge ?? '') && /never loosen a test/.test(merge ?? ''), 'merge dispatch: conflicts resolved in the hunks by default, needed adjacent edits listed in notes, no loosened tests', merge)
+    check(/Resolve within the conflicted hunks by default/.test(merge ?? '') && /adjacent edits the resolution needs/.test(merge ?? '') && /list each, with why, in notes/.test(merge ?? '') && /say why in notes — the seam review's TEST CHANGES check judges it/.test(merge ?? '') && !/never loosen a test/.test(merge ?? ''), 'merge dispatch: conflicts resolved in the hunks by default, needed adjacent edits and test changes listed in notes for the seam review', merge)
 
     check(promptOf(out.trace, 'missing-blocker:bd-104') === null, 'self-filed bead present, so no missing-blocker fallback fired')
     check(/ONLY the `blocker` label/.test(implementerTemplate) && /no `--parent`/.test(implementerTemplate), 'implementer template\'s self-filing instruction is label-only')
@@ -1052,7 +1059,7 @@ async function main() {
 
   scenario('templates: implementer and reviewer carry the D4 contract')
   {
-    check(/COMMIT IS THE LAST STEP/.test(implementerTemplate) && /git status --short/.test(implementerTemplate), 'implementer: commit last, clean tree')
+    check(/Commit when the work is done and tested; only the rebase and the report follow/.test(implementerTemplate) && /git status --short/.test(implementerTemplate), 'implementer: commit last, clean tree')
     {
       const commitSec = implementerTemplate.split('## Commit')[1]?.split('\n## ')[0] ?? ''
       check(/unless step 0 reported stacked/.test(commitSec) && commitSec.includes('`git rebase [INTEGRATION_BRANCH]`') && commitSec.includes('`git merge-base [INTEGRATION_BRANCH] HEAD`') && /A stacked branch is never rebased/.test(commitSec), 'implementer: an unstacked task rebases onto the integration tip after committing and reports the new merge-base; a stacked one does not', commitSec)
@@ -1061,9 +1068,9 @@ async function main() {
     }
     check(/bd comments \[TASK_ID\]/.test(implementerTemplate), 'implementer: reads recorded clarifications')
     check(/No one can answer questions during this run/.test(implementerTemplate) && !/Ask them now/.test(implementerTemplate) && !/Don't guess/.test(implementerTemplate), 'implementer: unattended default reading, no ask-now / no-guess')
-    check(/Do not run the whole suite/.test(implementerTemplate) && /command and output/.test(implementerTemplate), 'implementer: task-relevant tests once, command + output in the report')
+    check(/The whole suite runs once at the end of the epic, so skip it by\s+default/.test(implementerTemplate) && /command and output/.test(implementerTemplate), 'implementer: task-relevant tests once, command + output in the report')
     check(/## Fix pass/.test(implementerTemplate) && /smallest change/.test(implementerTemplate) && /Declined/.test(implementerTemplate), 'implementer: fix pass with smallest change and declines')
-    check(/You are read-only/.test(reviewerTemplate) && /Don't run tests/.test(reviewerTemplate), 'reviewer: read-only, no test re-run')
+    check(/You are read-only/.test(reviewerTemplate) && /Trust the implementer's test evidence by default/.test(reviewerTemplate), 'reviewer: read-only, trusts the test evidence by default')
     check(/CLEAN when there is no ❌ item and no Critical or Important issue/.test(reviewerTemplate), 'reviewer: one CLEAN/NEEDS_FIX mapping')
     check(reviewerTemplate.indexOf('**Issues:**') < reviewerTemplate.indexOf('**Strengths:**'), 'reviewer: strengths after issues')
   }
@@ -1121,20 +1128,17 @@ async function main() {
     check(JSON.stringify(out.result?.escalated) === '["bd-101"]', 'escalated', JSON.stringify(out.result))
   }
 
-  scenario('live-sim: a failed workspace setup routes like a blocker — never reviewed, the cause on the fallback bead')
+  scenario('live-sim: a failed workspace setup is a precondition hold — never reviewed, no triage, the cause is a human action')
   {
     const canned = oneTaskCanned({
-      'impl:bd-101': { id: 'bd-101', status: 'SETUP_FAILED', base: SHA('a'), finding: 'pytest resolves to /usr/bin, outside the worktree' },
-      'missing-blocker:bd-101': { id: 'bd-101', status: 'BLOCKED', blockerBead: 'bd-190' },
-      'triage:bd-101': { decision: 'ESCALATE', detail: 'toolchain' },
-      'notify:bd-101': { sent: true },
+      'impl:bd-101': { id: 'bd-101', status: 'SETUP_FAILED', base: SHA('a'), finding: 'editable install resolves to /src/other-checkout' },
     })
     const out = await run({ args: liveArgs(), canned })
     assertNoThrow(out)
-    check(!out.trace.some(t => ['review:bd-101', 'merge:bd-101', 'commit-nudge:bd-101'].includes(t.label)), 'never reviewed, nudged or merged')
-    const filing = promptOf(out.trace, 'missing-blocker:bd-101') ?? ''
-    check(/workspace setup failed before implementation/.test(filing) && filing.includes('outside the worktree'), 'the fallback bead carries the setup\'s cause', filing)
-    check(JSON.stringify(out.result?.escalated) === '["bd-101"]', 'escalated through the ordinary blocker path', JSON.stringify(out.result))
+    check(!out.trace.some(t => ['review:bd-101', 'merge:bd-101', 'commit-nudge:bd-101', 'missing-blocker:bd-101', 'triage:bd-101'].includes(t.label)), 'never reviewed, nudged, merged, filed or triaged')
+    check((out.result?.humanActions ?? []).some(a => a.startsWith('bd-101:') && /workspace setup failed before implementation/.test(a) && a.includes('other-checkout')), 'the setup\'s cause is a human action', JSON.stringify(out.result?.humanActions))
+    check(/^Task 1 \(bd-101\): BLOCKED-PRECONDITION — workspace setup failed before implementation: /.test(taskLedgerLine(out.trace, 'bd-101', /BLOCKED-PRECONDITION/) ?? ''), 'the ledger records BLOCKED-PRECONDITION, which the next run retries')
+    check(JSON.stringify(out.result?.escalated) === '["bd-101"]' && !(out.result?.pendingRetry ?? []).length, 'quarantined this run without spending the RESOLVE retry', JSON.stringify(out.result))
 
     const noBase = oneTaskCanned({
       'impl:bd-101': { id: 'bd-101', status: 'IMPLEMENTED', files: ['src/a.js'], head: SHA('c') },
@@ -2843,19 +2847,15 @@ async function main() {
     assertBucketsDisjoint(out.result)
   }
 
-  scenario('empty review package twice: BLOCKED through the blocker path, never merged')
+  scenario('empty review package twice: a review-pipeline precondition — human action, no triage, never merged')
   {
     const inv = { id: 'bd-101', status: 'INVALID', finding: 'EMPTY RANGE' }
-    const canned = oneTaskCanned({
-      'review:bd-101': inv, 'review:bd-101:retry': inv,
-      'missing-blocker:bd-101': { id: 'bd-101', status: 'BLOCKED', blockerBead: 'bd-900' },
-      'triage:bd-101': { decision: 'ESCALATE', detail: 'pipeline defect: empty review package' },
-      'notify:bd-101': { sent: true },
-    })
+    const canned = oneTaskCanned({ 'review:bd-101': inv, 'review:bd-101:retry': inv })
     const out = await run({ args: liveArgs(), canned })
     assertNoThrow(out)
-    check(!out.trace.some(t => t.label === 'merge:bd-101') && JSON.stringify(out.result?.escalated) === '["bd-101"]' && out.counts['triage:bd-101'] === 1, 'never merged; escalated after triage saw the pipeline defect')
-    check(/review package invalid twice/.test(promptOf(out.trace, 'missing-blocker:bd-101') ?? ''), 'the bead carries the diagnosed cause')
+    check(!out.trace.some(t => ['merge:bd-101', 'fix:bd-101', 'missing-blocker:bd-101', 'triage:bd-101'].includes(t.label)) && JSON.stringify(out.result?.escalated) === '["bd-101"]', 'never fixed, merged, filed or triaged; quarantined this run')
+    check((out.result?.humanActions ?? []).some(a => /review did not happen twice/.test(a) && a.includes('EMPTY RANGE')), 'the diagnosed cause is a human action', JSON.stringify(out.result?.humanActions))
+    check(/BLOCKED-PRECONDITION — review did not happen twice/.test(taskLedgerLine(out.trace, 'bd-101', /BLOCKED-PRECONDITION/) ?? ''), 'the ledger records BLOCKED-PRECONDITION')
     assertBucketsDisjoint(out.result)
   }
 
@@ -3017,7 +3017,7 @@ async function main() {
     check(taskLedgerLine(out.trace, 'bd-101', /BLOCKED-AUTH/)?.includes('(bd-101): BLOCKED-AUTH — permission refused'), 'ledger line starts with BLOCKED')
     check(out.logs.some(l => l.startsWith('AUTH-REFUSED bd-101')), 'logged loudly')
     const impl = promptOf(out.trace, 'impl:bd-101')
-    check(!!impl && impl.includes('PERMISSION REFUSALS') && impl.includes('BLOCKED_AUTH') && impl.includes('NARROW COMMANDS ONLY') && impl.includes('pkill') && impl.includes('git update-ref') && impl.includes('never a re-spelling'), 'implementer carries the auth-refusal rule')
+    check(!!impl && impl.includes('PERMISSION REFUSALS') && impl.includes('BLOCKED_AUTH') && impl.includes('NARROW COMMANDS:') && impl.includes('pkill') && impl.includes('git update-ref') && impl.includes('never a re-spelling'), 'implementer carries the auth-refusal rule')
     assertBucketsDisjoint(out.result)
   }
 
@@ -3080,7 +3080,7 @@ async function main() {
     check(!(out.result.pendingRetry ?? []).length && JSON.stringify([...out.result.completed].sort()) === '["bd-101","bd-102"]', 'no pending retry spent; both land', JSON.stringify(out.result))
     const at = l => out.trace.map(t => t.label).lastIndexOf(l)
     check(at('impl:bd-101') > out.trace.findIndex(t => t.label === 'merge:bd-102'), 'the re-dispatch comes after the waited-for bead merged')
-    check(taskLedgerLine(out.trace, 'bd-101', /waiting on bd-102/) !== undefined, 'the ledger records the wait', JSON.stringify(taskLedgerLines(out.trace, 'bd-101')))
+    check(extractLedgerLines(promptOf(out.trace, 'ledger-append:edge-add:1')).some(l => l.startsWith('Edge add: bd-101 <- bd-102 (triage)')) && !taskLedgerLine(out.trace, 'bd-101', /waiting on/), 'the ledger records the wait as its Edge add line', extractLedgerLine(promptOf(out.trace, 'ledger-append:edge-add:1')))
     check(/waitFor/.test(promptOf(out.trace, 'triage:bd-101') ?? ''), 'the triage prompt offers waitFor')
   }
 
@@ -3202,7 +3202,7 @@ async function main() {
     check(lint.result?.sweep?.startsWith('abc1234 — PASS'), 'a non-test PASS line is accepted', lint.result?.sweep)
     check(/when the command is not a test runner[\s\S]*PASS\|FAIL/.test(promptOf(lint.trace, 'sweep') ?? '') && /never an interim status/.test(promptOf(lint.trace, 'sweep') ?? ''), 'the sweep prompt gives both forms and forbids interim status')
     const impl = promptOf(lint.trace, 'impl:bd-101') ?? ''
-    check(/HOME and every XDG_\*_HOME pointed under/.test(impl) && /never .until ! pgrep -f/.test(impl) && /absolute .cd./.test(impl), 'task prompts carry the HOME/XDG, pgrep and absolute-cd rules')
+    check(/HOME and every XDG_\*_HOME pointed under/.test(impl) && /.until ! pgrep -f <pattern>. matches its own command line/.test(impl) && /absolute paths or an explicit .cd./.test(impl), 'task prompts carry the HOME/XDG, pgrep and absolute-cd rules')
   }
 
   scenario('ledger reads: a truncated or headerless echo is an unavailable read; Resume seeds recurrence counts from class tags')
@@ -3227,7 +3227,7 @@ async function main() {
     check(/only cleanup your deliverable does not need[\s\S]*humanAction/.test(promptOf(ha.trace, 'impl:bd-101') ?? ''), 'the refusal rule offers humanAction for cleanup-only refusals')
     const ub = await run({ args: liveArgs(), canned: oneTaskCanned({ 'impl:bd-101': { id: 'bd-101', status: 'IMPLEMENTED', base: 'aaaa1111 (stack merge)', files: [] }, 'review:bd-101': { id: 'bd-101', status: 'CLEAN', base: SHA('9') } }) })
     check((promptOf(ub.trace, 'review:bd-101') ?? '').includes('[BASE] = UNVERIFIED') && ub.logs.some(l => l.includes('not a commit id')), 'a mangled base reaches the reviewer as UNVERIFIED, to be recomputed')
-    check(/cd \S+ && pwd. first/.test(promptOf(ha.trace, 'plan') ?? ''), 'the planner confirms its working directory first')
+    check(/plan from there, not from a task worktree/.test(promptOf(ha.trace, 'plan') ?? ''), 'the planner plans from the integration worktree')
     const dm = await run({ args: liveArgs({ config: cfg({ earlyUnblock: false }) }), canned: manyTaskCanned(['bd-101', 'bd-102'], {
       'bd-ready': [{ ids: ['bd-101'] }, { ids: ['bd-102'] }, { ids: [] }],
       'plan': { planPath: PLANPATH, mapping: [{ n: 1, id: 'bd-101', files: ['src/a.js'] }, { n: 2, id: 'bd-102', files: ['src/a.js'] }] },
@@ -3446,7 +3446,7 @@ async function main() {
     check(out.counts['seam-review:bd-101'] === 1 && out.counts['merge:bd-101:seam-cleared'] === 1 && !out.counts['fix:bd-101:seam'], 'one seam review, no fix, one seam-cleared merge')
     const seam = promptOf(out.trace, 'seam-review:bd-101')
     check(!!seam && seam.includes('READ-ONLY') && seam.includes('src/a.js') && seam.includes('outside this review') && !seam.includes('already approved'), 'seam review is read-only, scoped, and not primed with the prior approval', seam)
-    check(!!seam && seam.includes('TEST CHANGES') && seam.includes(`${SHA('b')}..${SHA('c')}`) && /deleted, skipped, loosened, or whose expected values were edited/.test(seam) && /valid only with the command you ran stated/.test(seam), 'seam review carries the Test changes rule over the post-rebase range')
+    check(!!seam && seam.includes('TEST CHANGES') && seam.includes(`${SHA('b')}..${SHA('c')}`) && /deleted, skipped, loosened, or whose expected values were edited/.test(seam) && /A diff-command error is INVALID/.test(seam), 'seam review carries the Test changes rule over the post-rebase range')
     check(!!seam && seam.includes('src/b.js: renamed caller of parse()'), "seam review reads the merge agent's notes on edits outside the conflicted hunks", seam)
     check(promptOf(out.trace, 'merge:bd-101:seam-cleared')?.includes('ALREADY rebased') && promptOf(out.trace, 'merge:bd-101')?.includes('POST-REBASE SEAM CHECK'), 'first merge carries the seam check; the second skips it')
     check(/^Merge: bd-101 — rebase clean · seam-review cleared · check none$/.test(taskLedgerLine(out.trace, 'bd-101', /^Merge: /) ?? ''), 'Merge: line records seam-review cleared')
@@ -3519,13 +3519,64 @@ async function main() {
     check(/bd-300/.test(promptOf(out.trace, 'triage:bd-101') ?? ''), 'triage reads the seam fixer\'s bead')
   }
 
+  scenario('reviewer permission refusal: BLOCKED_AUTH from task, seam and check-fix reviews goes to the auth-refusal route — never a fix, a retry or triage')
+  {
+    const task = await run({ args: liveArgs(), canned: oneTaskCanned({ 'review:bd-101': { id: 'bd-101', status: 'BLOCKED_AUTH', finding: 'git diff refused' } }) })
+    assertNoThrow(task)
+    check(!task.trace.some(t => ['fix:bd-101', 'review:bd-101:retry', 'missing-blocker:bd-101', 'triage:bd-101', 'merge:bd-101'].includes(t.label)), 'task review: no fix, retry, bead, triage or merge')
+    check((task.result?.authRefused ?? []).some(a => a.id === 'bd-101' && a.refused === 'git diff refused') && JSON.stringify(task.result?.escalated) === '["bd-101"]', 'task review: recorded as auth-refused and quarantined', JSON.stringify(task.result))
+    const rv = promptOf(task.trace, 'review:bd-101') ?? ''
+    check(/status \(CLEAN, NEEDS_FIX, INVALID, or BLOCKED_AUTH\)/.test(rv) && rv.includes('PERMISSION REFUSALS'), 'task review offers BLOCKED_AUTH with its refusal rule', rv.slice(-800))
+
+    const seam = await run({ args: liveArgs(), canned: oneTaskCanned({
+      'merge:bd-101': { id: 'bd-101', merged: false, seamOverlap: ['src/a.js'], head: SHA('c'), mergeBase: SHA('b') },
+      'seam-review:bd-101': { id: 'bd-101', status: 'BLOCKED_AUTH', finding: 'git show refused' },
+    }) })
+    assertNoThrow(seam)
+    check(!seam.trace.some(t => ['fix:bd-101:seam', 'merge:bd-101:seam-cleared', 'triage:bd-101'].includes(t.label)) && (seam.result?.authRefused ?? []).some(a => a.id === 'bd-101'), 'seam review: auth-refused, no seam fix or merge', JSON.stringify(seam.result))
+    const cfr = await run({ args: liveArgs({ config: cfg({ mergeCheck: 'cargo check' }) }), canned: oneTaskCanned({
+      'merge:bd-101': { id: 'bd-101', merged: false, mergeExit: 0, mergeHead: true, rebaseConflictFiles: 0, check: 'fail', head: SHA('c'), mergeBase: SHA('b'), checkOutput: 'error: arity' },
+      'fix:bd-101:check': { id: 'bd-101', status: 'FIXED', head: SHA('e') },
+      'seam-review:bd-101:check': { id: 'bd-101', status: 'BLOCKED_AUTH', finding: 'git diff refused' },
+    }) })
+    assertNoThrow(cfr)
+    check(cfr.counts['seam-review:bd-101:check'] === 1 && !cfr.trace.some(t => ['merge:bd-101:check-fixed', 'missing-blocker:bd-101', 'triage:bd-101'].includes(t.label)) && (cfr.result?.authRefused ?? []).some(a => a.id === 'bd-101'), 'check-fix review: auth-refused, no re-merge, bead or triage', JSON.stringify(cfr.result))
+  }
+
+  scenario('post-rebase seam: INVALID is a review that did not happen — one retry, then unsettled; never a seam fix')
+  {
+    const inv = { id: 'bd-101', status: 'INVALID', finding: 'could not read the sibling diff' }
+    const canned = oneTaskCanned({
+      'merge:bd-101': { id: 'bd-101', merged: false, seamOverlap: ['src/a.js'], head: SHA('c'), mergeBase: SHA('b') },
+      'seam-review:bd-101': inv, 'seam-review:bd-101:retry': inv,
+    })
+    const out = await run({ args: liveArgs(), canned })
+    assertNoThrow(out)
+    check(out.counts['seam-review:bd-101:retry'] === 1 && !out.trace.some(t => ['fix:bd-101:seam', 'merge:bd-101:seam-cleared', 'missing-blocker:bd-101', 'triage:bd-101'].includes(t.label)), 'one retry, then no fix, merge, bead or triage')
+    check(!(out.result?.completed ?? []).includes('bd-101') && !(out.result?.escalated ?? []).includes('bd-101'), 'left unsettled for the next round', JSON.stringify(out.result))
+    check(/status \(CLEAN, NEEDS_FIX, INVALID, or BLOCKED_AUTH\)/.test(promptOf(out.trace, 'seam-review:bd-101') ?? ''), 'the seam review offers INVALID and BLOCKED_AUTH')
+  }
+
+  scenario('merge-check fix review: INVALID leaves the task unsettled — an unreviewed fix is not a rejection')
+  {
+    const CHECK = 'cargo check'
+    const out = await run({ args: liveArgs({ config: cfg({ mergeCheck: CHECK }) }), canned: oneTaskCanned({
+      'merge:bd-101': { id: 'bd-101', merged: false, mergeExit: 0, mergeHead: true, rebaseConflictFiles: 0, check: 'fail', head: SHA('c'), mergeBase: SHA('b'), checkOutput: 'error: arity' },
+      'fix:bd-101:check': { id: 'bd-101', status: 'FIXED', head: SHA('e') },
+      'seam-review:bd-101:check': { id: 'bd-101', status: 'INVALID', finding: 'fix diff unreadable' },
+    }) })
+    assertNoThrow(out)
+    check(out.counts['seam-review:bd-101:check'] === 1 && !out.trace.some(t => ['merge:bd-101:check-fixed', 'missing-blocker:bd-101', 'triage:bd-101'].includes(t.label)), 'the fix review ran; no re-merge, bead or triage')
+    check(!(out.result?.completed ?? []).includes('bd-101') && !(out.result?.escalated ?? []).includes('bd-101'), 'left unsettled for the next round', JSON.stringify(out.result))
+  }
+
   scenario('mergeCheck: a build-only check on the merged tree at every merge — pass, fail → blocker, none')
   {
     const CHECK = 'nice -n 10 cargo check --all-targets'
     const ok = await run({ args: liveArgs({ config: cfg({ mergeCheck: CHECK }) }), canned: oneTaskCanned({ 'merge:bd-101': { id: 'bd-101', merged: true, mergeExit: 0, mergeHead: true, head: SHA('b'), mergeBase: SHA('a'), rebaseConflictFiles: 0, check: 'pass' } }) })
     assertNoThrow(ok)
     const merge = promptOf(ok.trace, 'merge:bd-101')
-    check(!!merge && merge.includes(`EXACTLY this command on the merged tree in .worktrees/${BRANCH}, unchanged: \`${CHECK}\``) && /build only, never tests/.test(merge) && /Run no tests in this dispatch/.test(merge), 'merge dispatch runs the declared build-only check on the merged tree, and no tests', merge)
+    check(!!merge && merge.includes(`EXACTLY this command on the merged tree in .worktrees/${BRANCH}, unchanged: \`${CHECK}\``) && /build only, never tests/.test(merge) && /The merge seat runs no suite/.test(merge), 'merge dispatch runs the declared build-only check on the merged tree, and no tests', merge)
     check(!!merge && merge.indexOf('POST-REBASE SEAM CHECK') < merge.indexOf('MERGE CHECK') && /git merge --no-ff --no-commit task-bd-101/.test(merge), 'the check runs after the rebase and seam check, on an uncommitted merge')
     check(!!merge && /do not edit any code or test to make it pass/.test(merge) && /git merge --abort/.test(merge), 'a failing check is fenced: no in-place fixes, the merge is aborted')
     check(taskLedgerLine(ok.trace, 'bd-101', /^Merge: /) === 'Merge: bd-101 — rebase clean · seam-review none · check pass', 'Merge: line records check pass')
@@ -3559,8 +3610,8 @@ async function main() {
     assertNoThrow(fixed)
     const cfix = promptOf(fixed.trace, 'fix:bd-101:check')
     check(!!cfix && cfix.includes(ERR) && cfix.includes(CHECK) && cfix.includes(`[BRIEF_FILE] = ${PLANDIR}/task-1-brief.md`) && cfix.includes(`[REPORT_FILE] = ${PLANDIR}/task-1-report.md`), 'merge-check fix gets the command, the error output, and the brief/report paths', cfix)
-    check(!!cfix && /edit whatever files the errors name/.test(cfix) && /do not delete, skip, or loosen any test assertion/.test(cfix) && /smallest change/.test(cfix), 'merge-check fix is fenced: any named file, smallest change, no weakened tests')
-    check(!!cfix && /merge-base --is-ancestor epic-\S+ HEAD. fails[\s\S]*rebase onto it[\s\S]*still occur on the current tip/.test(cfix), 'merge-check fix first re-checks against the current tip and fixes only errors that persist there', cfix)
+    check(!!cfix && /edit whatever files the errors name/.test(cfix) && /smallest adaptation/.test(cfix) && /If an assertion must change[\s\S]*say why in the report; the check-fix review judges it/.test(cfix) && !/do not delete, skip, or loosen/.test(cfix), 'merge-check fix: any named file, smallest adaptation by default, a needed assertion change stated for the review')
+    check(!!cfix && /may have moved since the check ran[\s\S]*rebasing \S+ onto it when it is not already an ancestor[\s\S]*still occur there/.test(cfix), 'merge-check fix works against the current tip and fixes only errors that persist there', cfix)
     const crev = promptOf(fixed.trace, 'seam-review:bd-101:check')
     check(!!crev && /READ-ONLY/.test(crev) && crev.includes(`${SHA('c')}..${SHA('e')}`) && crev.includes('<build-errors>'), 'one scoped read-only review of the fix diff')
     check(promptOf(fixed.trace, 'merge:bd-101:check-fixed')?.includes(CHECK), 'the check re-runs on the re-dispatched merge')
@@ -3709,7 +3760,7 @@ async function main() {
     const TW = `.worktrees/${BRANCH}/.worktrees/${BRANCH}--task-bd-101`
     for (const label of ['impl:bd-101', 'fix:bd-101', 'fix:bd-101:seam']) {
       const p = promptOf(out.trace, label) ?? ''
-      check(p.includes(`WRITE TARGETS: every file you create or change (code, tests, evidence, logs, scratch) goes inside ${TW}`) && p.includes(`The integration worktree .worktrees/${BRANCH} and the user's checkout are READ-ONLY for you`), `${label}: write fence names the task worktree and marks the integration worktree read-only`, p.slice(-500))
+      check(p.includes(`WRITE TARGETS: don't write in the integration worktree .worktrees/${BRANCH} or the user's checkout`) && p.includes(`Your writes go in ${TW}, the task temp root`), `${label}: write fence names the task worktree and temp root, and keeps writes out of the integration worktree`, p.slice(-500))
     }
     check(/## Where you write/.test(implementerTemplate) && /Never write into the integration worktree or the user's checkout/.test(implementerTemplate) && /This applies to the fix pass too/.test(implementerTemplate), 'implementer template carries the write fence, fix pass included')
     check(/The only files you write are \[DIFF_FILE\]/.test(reviewerTemplate), 'reviewer template limits its writes to the package and review files')
@@ -4010,7 +4061,7 @@ async function main() {
     const out = await run({ args: liveArgs({ processRoots: [RUN, 'relative/ignored'] }), canned: oneTaskCanned({ 'worktree-sweep': { lines: [], processLines: [`stopped: 4242 herdr server — env HOME=${WTR}/x--task-bd-101/.tmp/home`, `survived: 4343 stuck-daemon — args/env`] } }) })
     assertNoThrow(out)
     const impl = promptOf(out.trace, 'impl:bd-101') ?? ''
-    check(/TMPDIR=\/tmp\/sp-[0-9a-f]{8}\/bd-101 /.test(impl) && /never put temp state in the worktree/.test(impl) && new RegExp(`${STOP} --check \\S+ /tmp/sp-[0-9a-f]{8}/bd-101`).test(impl) && /Test hygiene/.test(impl) && /tail -f/.test(impl), 'the implementer is given the short per-task temp root, the post-test leak check, and the stop-before-return rule', impl)
+    check(/TMPDIR=\/tmp\/sp-[0-9a-f]{8}\/bd-101;/.test(impl) && /keep test temp state under the task temp root/.test(impl) && new RegExp(`${STOP} --check \\S+ /tmp/sp-[0-9a-f]{8}/bd-101`).test(impl) && /Test hygiene/.test(impl) && /tail -f/.test(impl), 'the implementer is given the short per-task temp root, the post-test leak check, and the stop-before-return rule', impl)
     const m = promptOf(out.trace, 'merge:bd-101') ?? ''
     const stopAt = m.indexOf(`${STOP} `), closeAt = m.indexOf('`bd close bd-101`'), cleanAt = m.indexOf('CLEANUP')
     check(/remove-task-worktree --tmp \/tmp\/sp-[0-9a-f]{8}\/bd-101 /.test(m), 'the merge cleanup removes the task\'s temp root with its worktree', m)
@@ -4522,7 +4573,7 @@ async function main() {
     check((promptOf(out.trace, 'blocker-check') ?? '').includes('bd-190'), 'the round head asks bd about the recorded blocker bead')
     check(out.counts['impl:bd-101'] === 2 && out.counts['merge:bd-101'] === 1 && out.counts.plan === 1, 're-dispatched and merged in the same invocation, not re-planned', JSON.stringify(out.counts))
     check(JSON.stringify(out.result?.completed) === '["bd-101"]' && out.result?.escalated.length === 0, 'completed, out of escalated', JSON.stringify(out.result))
-    check(/^Task 1 \(bd-101\): released — blocker bead bd-190 closed$/.test(extractLedgerLine(promptOf(out.trace, 'ledger-append:release:bd-101')) ?? ''), 'the release is on the ledger')
+    check(!out.trace.some(t => t.label === 'ledger-append:release:bd-101') && out.logs.some(l => l.includes('RELEASED bd-101')), 'the release is logged; no ledger line, since no reader acts on one')
     assertBucketsDisjoint(out.result)
     // An open blocker keeps the quarantine; a permission refusal records no bead and is never checked.
     const open = await run({ args: liveArgs(), canned: oneTaskCanned({
