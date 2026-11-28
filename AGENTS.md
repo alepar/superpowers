@@ -136,9 +136,16 @@ prescriptive on purpose and stay under the rule above.
 - Hard rules only for a machine contract the engine or a parser reads (a typed output, a
   printed engine step), a decision the user reserved, or a side effect outside the run. Say
   which of these a hard rule is.
+- Each result format has one source. Render the fields and status words an agent returns from
+  the code that reads them, and delete the old format when its reader goes away.
+- Every required outcome has a valid way to report that a precondition was not met, and that
+  report goes to a route that can act on it.
+- Trust a prior agent's judgment unless the evidence conflicts. Check the machine facts that
+  bind an action: a commit, an artifact id, a tracker status.
 - Everything else is guidance. The agent may depart from it and says why in its report.
-- Name the hazard, not a procedure: "the tests must import this worktree's copy of the
-  package", not "check that the runner resolves inside the worktree".
+- Name the hazard and the result to observe, not a procedure: "the tests must import this
+  worktree's copy of the package", not "check that the runner resolves inside the worktree".
+  Commands and ordering are examples, unless the engine reads them as protocol.
 - Do not write rules for situations nobody has seen. The agent handles what is not foreseen;
   that is why it is in the loop.
 - When an agent fails by following text literally, first delete or loosen text. Add a rule only
