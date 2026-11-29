@@ -48,6 +48,8 @@
 # sweep is a stamped pass at the tip (the sweep rules below give it no qualifier); `plan roast
 # skipped` / `code roast skipped` (flags); then the codeBuckets ones: missing-bucket qualifiers,
 # `code findings parked` (parked non-empty), `tasks pending retry` (pendingRetry non-empty),
+# `permission refused: <N> tasks untested` (authRefused non-empty), `human actions pending`
+# (humanActions non-empty), `closure unconfirmed: <ids>` (closureUnconfirmed non-empty),
 # `final review: <review>` (review not `CLEAN` or `ready`, so the `<verdict> (<N> confirmed)` and
 # `not ready (<summary>)` forms; `none recorded` when empty), then the sweep:
 #   `sweep: <sweep>`              it is not a pass: it carries a failing signal (a non-zero failed
@@ -79,7 +81,64 @@
 # the last line of the `approvals:` block (adding the block at the end when absent), refusing
 # with APPEND_REFUSED: a RUN_MD that already fails --placement, then re-checks placement.
 # Exit 0 written, 2 refused or bad input. Both need only Bash and awk.
+#
+#   report-status --buckets RETURN_JSON [RUN_MD]
+#
+# --buckets prints the run.md `codeBuckets:` block (run-state.md item 6) rendered from one
+# super-code return object saved as JSON, so no caller composes the bucket lines by hand. With
+# RUN_MD, its existing `slowness:`, `authRefused:` and `humanActions:` items are kept ahead of the
+# new ones, each once (they accumulate across invocations; a refused task the return lists as
+# completed drops out). Exit 0 printed, 2 bad input, 4 Node unavailable.
 set -euo pipefail
+
+if [ "${1:-}" = --buckets ]; then
+  [ "$#" -ge 2 ] && [ "$#" -le 3 ] && [ -f "$2" ] && { [ "$#" -eq 2 ] || [ -f "$3" ]; } || { echo 'usage: report-status --buckets RETURN_JSON [RUN_MD]' >&2; exit 2; }
+  command -v node >/dev/null 2>&1 || { echo 'NODE_UNAVAILABLE: render the codeBuckets lines per run-state.md item 6' >&2; exit 4; }
+  exec node - "$2" "${3:-}" <<'NODE'
+const fs = require('node:fs');
+const [file, run] = process.argv.slice(2);
+let r;
+try { r = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('return JSON unreadable: ' + e.message); process.exit(2); }
+if (!r || typeof r !== 'object' || Array.isArray(r)) { console.error('return JSON is not an object'); process.exit(2); }
+const list = (v, sep = ', ') => (Array.isArray(v) ? v : []).map(x => typeof x === 'string' ? x : (x && x.id) || JSON.stringify(x)).join(sep);
+// Buckets that accumulate across invocations: earlier items first, then new ones, each once.
+const prior = {};
+if (run) {
+  let on = false;
+  for (const line of fs.readFileSync(run, 'utf8').split('\n')) {
+    if (/^codeBuckets:/.test(line)) { on = true; continue; }
+    if (on && !/^\s/.test(line)) on = false;
+    const m = on && line.match(/^\s+(slowness|authRefused|humanActions):\s*(.*)$/);
+    if (m) prior[m[1]] = m[2].trim();
+  }
+}
+const items = (v, sep) => (Array.isArray(v) ? v : []).map(x => typeof x === 'string' ? x : (x && x.id) || JSON.stringify(x));
+const merge = (k, sep, drop = new Set()) => {
+  const old = prior[k] ? prior[k].split(sep === ', ' ? /,\s*/ : /;\s*/).map(x => x.trim()).filter(Boolean) : [];
+  return [...new Set([...old, ...items(r[k], sep)])].filter(x => !drop.has(x)).join(sep);
+};
+const slowness = merge('slowness', '; ');
+// A refused task that a later invocation completed is no longer untested scope.
+const authRefused = merge('authRefused', ', ', new Set(items(r.completed, ', ')));
+const humanActions = merge('humanActions', '; ');
+const ps = r.processSweep && typeof r.processSweep === 'object' ? r.processSweep : null;
+const arr = k => ps && Array.isArray(ps[k]) ? ps[k] : [];
+const detail = ['survived', 'unknown', 'kept'].flatMap(k => arr(k).map(f => `${k}: ${f}`));
+const processSweep = ps
+  ? `stopped ${arr('stopped').length} · survived ${arr('survived').length} · unknown ${arr('unknown').length} · kept ${arr('kept').length}${detail.length ? ' — ' + detail.join('; ') : ''}`
+  : 'stopped 0 · survived 0 · unknown 1 · kept 0 — unknown: processSweep missing from the return';
+const lines = [
+  ['completed', list(r.completed)], ['escalated', list(r.escalated)], ['pendingRetry', list(r.pendingRetry)],
+  ['parked', list(r.parked)], ['stalled', r.stalled ? 'true' : 'false'], ['stopReason', r.stopReason || ''],
+  ['review', r.review || ''], ['sweep', r.sweep || ''], ['slowness', slowness],
+  ['worktreesKept', list(r.worktreesKept)], ['processSweep', processSweep],
+  ['authRefused', authRefused], ['humanActions', humanActions],
+  ['closureUnconfirmed', list(r.closureUnconfirmed)],
+];
+console.log('codeBuckets:');
+for (const [k, v] of lines) console.log(`  ${k}:${v ? ' ' + v : ''}`);
+NODE
+fi
 
 placement_check() {
   awk -v file="$1" '
@@ -832,6 +891,9 @@ RS_CONTINUITY=$continuity RS_RUNDIR=$rundir awk -v stalled="$stalled" -v tip="$t
       if (!isempty(cb["parked"])) addq("code findings parked")
       pending = countids(cb["pendingRetry"])
       if (pending) addq("tasks pending retry")
+      if (countids(cb["authRefused"])) addq("permission refused: " countids(cb["authRefused"]) " tasks untested")
+      if (!isempty(cb["humanActions"])) addq("human actions pending")
+      if (countids(cb["closureUnconfirmed"])) addq("closure unconfirmed: " trim(cb["closureUnconfirmed"]))
       esc += countids(cb["escalated"])
       review = trim(cb["review"])
       if (review != "CLEAN" && review !~ /^ready( |$)/) addq("final review: " (review == "" ? "none recorded" : review))

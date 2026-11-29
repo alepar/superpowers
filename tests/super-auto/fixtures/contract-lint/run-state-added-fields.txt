@@ -7,3 +7,7 @@ approvals · root-acceptance
 approvals · source-correspondence
 agentChecks
 productDone
+codeBuckets.stopReason
+codeBuckets.authRefused
+codeBuckets.humanActions
+codeBuckets.closureUnconfirmed

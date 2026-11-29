@@ -15,10 +15,17 @@
 # Prints the `scopeFilter-round-N:` lines in KEYS_FILE order; then, for each cluster with a
 # member among the keys and no in-scope member, `cluster dropped: <id> — <rule text>`; then the
 # aggregate line `scope-filter: <in> in-scope · <punch> punch-listed`.
-# Exit 0 ok, 2 bad input, 4 jq unavailable (prints a JQ_UNAVAILABLE: line on stdout).
+#
+# A filter JSON with a nonempty top-level `goalUnavailable` reason (the filter could not read a
+# goal to sort against) defaults every key in-scope with that reason and prints
+# `GOAL_UNAVAILABLE: <reason>` on stderr. An empty or unparsable filter file, or an entry whose
+# disposition is not `in-scope` / `punch-list`, routes nothing: those keys take the unrouted
+# default (unparsable: `FILTER_UNREADABLE:` on stderr).
+# Exit 0 ok, 2 bad input, 4 Node unavailable: every key is printed in-scope (`scope filter not
+# applied (node unavailable)`) with the aggregate line, and `NODE_UNAVAILABLE:` goes to stderr.
 set -euo pipefail
 
-# Additive continuity view; the legacy round mode below is intentionally unchanged.
+# Continuity projection mode; the round mode follows it.
 if [ "${1:-}" = --project ]; then
   command -v node >/dev/null 2>&1 || {
     echo 'NODE_UNAVAILABLE: retain all known occurrences and dispositions; manually project explicit links and supported evidence per run-state.md. No empty/clean result is established.' >&2
@@ -249,44 +256,79 @@ done
 [ -f "$keys" ] && [ -f "$filter" ] || { echo "findings or filter file not found" >&2; exit 2; }
 [ -z "$stepback" ] || [ -f "$stepback" ] || { echo "step-back file not found: $stepback" >&2; exit 2; }
 
-command -v jq >/dev/null 2>&1 || {
-  echo "JQ_UNAVAILABLE: jq is not installed, so compute the round-${round} scope dispositions by hand. For each key in ${keys} (one \`[SEV] <location>\` per line, in order): a key starting \`[Blocking]\` is \`in-scope — Blocking, always in-scope\`; a key with no entry in ${filter} whose \`key\` matches exactly is \`in-scope — unrouted by filter — defaulted in-scope\`; otherwise use that entry's \`disposition\` and \`reason\`. Then read the \`clusters:\` lines of ${stepback:-the step-back file (none given: skip this step)} (\`- <id>: <keys, each rN [SEV] <location>, comma-separated> | rule: …\`), keeping members whose prefix is r${round} and dropping that prefix. For each cluster with an in-scope member, every other member that is punch-list becomes \`in-scope — cluster <id>\`, unless its filter entry has a \`clusterOverride\`, in which case it is \`punch-list — cluster override: <clusterOverride>\`. Output one line per key, \`scopeFilter-round-${round}: <key> <in-scope|punch-list> — <reason>\`; then, for each cluster with a member among the keys and no in-scope member, \`cluster dropped: <id> — <the text after rule:>\`; then \`scope-filter: <in-scope count> in-scope · <punch-list count> punch-listed\`."
+if ! command -v node >/dev/null 2>&1; then
+  # Without Node the filter's entries cannot be read. Every key takes the unrouted default, so
+  # nothing is punch-listed by guess; the caller records these lines and logs the friction.
+  echo "NODE_UNAVAILABLE: scope filter not applied; every finding defaulted in-scope" >&2
+  n=0
+  while IFS= read -r k || [ -n "$k" ]; do
+    k=${k#"${k%%[![:space:]]*}"}; k=${k%"${k##*[![:space:]]}"}
+    [ -n "$k" ] || continue
+    echo "scopeFilter-round-$round: $k in-scope — scope filter not applied (node unavailable) — defaulted in-scope"
+    n=$((n + 1))
+  done < "$keys"
+  echo "scope-filter: $n in-scope · 0 punch-listed"
   exit 4
-}
-
-clusters='[]'
-if [ -n "$stepback" ]; then
-  clusters=$(awk '
-    /^[[:space:]]*clusters:/ { on = 1; next }
-    on && /^[[:space:]]*- [^:]+:.*\| rule:/ { print; next }
-    on && /^[[:space:]]*[a-z]+:/ { on = 0 }
-  ' "$stepback" | jq -R -s --arg r "r$round " '
-    split("\n") | map(select(length > 0))
-    | map(capture("^\\s*- (?<id>[^:]+):\\s*(?<members>.*?)\\s*\\|\\s*rule:\\s*(?<rule>.*?)\\s*$")
-          | {id, rule, members: ([.members | splits(",\\s*(?=r[0-9]+ \\[)")]
-                           | map(gsub("^\\s+|\\s+$"; "")) | map(select(startswith($r))) | map(ltrimstr($r)))})
-    | map(select(.members | length > 0))')
 fi
 
-jq -r -n --rawfile keys "$keys" --slurpfile f "$filter" --argjson clusters "$clusters" --arg n "$round" '
-  ($keys | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))) as $ks
-  | ($f[0].findings // [] | map({(.key): .}) | add // {}) as $by
-  | ($ks | map(. as $k
-      | if startswith("[Blocking]") then {key: $k, d: "in-scope", reason: "Blocking, always in-scope"}
-        elif $by[$k] == null then {key: $k, d: "in-scope", reason: "unrouted by filter — defaulted in-scope"}
-        else {key: $k, d: $by[$k].disposition, reason: ($by[$k].reason // ""), override: $by[$k].clusterOverride}
-        end)) as $base
-  | ($base | map({(.key): .}) | add // {}) as $bm
-  | reduce $clusters[] as $c ($bm;
-      if any($c.members[]; . as $m | $bm[$m].d == "in-scope") then
-          reduce ($c.members[] | select(. as $m | $bm[$m] != null and $bm[$m].d == "punch-list")) as $m (.;
-            if (.[$m].override // "") != "" then .[$m].reason = "cluster override: \(.[$m].override)"
-            else .[$m].d = "in-scope" | .[$m].reason = "cluster \($c.id)" end)
-        else . end) as $out
-  | ($ks | map($out[.])) as $rows
-  | ($rows[] | "scopeFilter-round-\($n): \(.key) \(.d) — \(.reason)"),
-    ($clusters[] | select([.members[] | $out[.] | select(. != null) | .d] as $ds
-                          | ($ds | length > 0) and (any($ds[]; . == "in-scope") | not))
-                 | "cluster dropped: \(.id) — \(.rule)"),
-    "scope-filter: \($rows | map(select(.d == "in-scope")) | length) in-scope · \($rows | map(select(.d == "punch-list")) | length) punch-listed"
-'
+node - "$round" "$keys" "$filter" "$stepback" <<'NODE'
+const fs = require('node:fs');
+const [round, keysFile, filterFile, stepBackFile] = process.argv.slice(2);
+const keys = fs.readFileSync(keysFile, 'utf8').split('\n').map(k => k.trim()).filter(Boolean);
+// An empty or unreadable filter output routes nothing: every key takes the unrouted default.
+let filter = {};
+const raw = fs.readFileSync(filterFile, 'utf8');
+if (raw.trim()) {
+  try { filter = JSON.parse(raw); }
+  catch (e) { console.error('FILTER_UNREADABLE: ' + e.message + '; every finding defaulted in-scope'); }
+}
+const goalUnavailable = typeof filter?.goalUnavailable === 'string' && filter.goalUnavailable.trim() ? filter.goalUnavailable.trim() : '';
+if (goalUnavailable) console.error('GOAL_UNAVAILABLE: ' + goalUnavailable);
+const by = {};
+// An entry routes its key only with a disposition in the grammar; any other entry leaves it unrouted.
+const entries = Array.isArray(filter?.findings) ? filter.findings : [];
+for (const f of (goalUnavailable ? [] : entries))
+  if (f && typeof f.key === 'string' && ['in-scope', 'punch-list'].includes(f.disposition)) by[f.key] = f;
+
+// Step-back `clusters:` lines: `- <id>: rN [SEV] <loc>, … | rule: <text>`, this round's members only.
+const clusters = [];
+if (stepBackFile) {
+  let on = false;
+  for (const line of fs.readFileSync(stepBackFile, 'utf8').split('\n')) {
+    if (/^\s*clusters:/.test(line)) { on = true; continue; }
+    if (on && /^\s*- [^:]+:.*\| rule:/.test(line)) {
+      const m = line.match(/^\s*- ([^:]+):\s*(.*?)\s*\|\s*rule:\s*(.*?)\s*$/);
+      if (!m) continue;
+      const prefix = `r${round} `;
+      const members = m[2].split(/,\s*(?=r[0-9]+ \[)/).map(x => x.trim()).filter(x => x.startsWith(prefix)).map(x => x.slice(prefix.length));
+      if (members.length) clusters.push({id: m[1], rule: m[3], members});
+      continue;
+    }
+    if (on && /^\s*[a-z]+:/.test(line)) on = false;
+  }
+}
+
+const base = {};
+for (const k of keys) {
+  if (k.startsWith('[Blocking]')) base[k] = {d: 'in-scope', reason: 'Blocking, always in-scope'};
+  else if (goalUnavailable) base[k] = {d: 'in-scope', reason: `goal unavailable: ${goalUnavailable} — defaulted in-scope`};
+  else if (!by[k]) base[k] = {d: 'in-scope', reason: 'unrouted by filter — defaulted in-scope'};
+  else base[k] = {d: by[k].disposition, reason: by[k].reason ?? '', override: by[k].clusterOverride};
+}
+// Pull-in is judged on the filter's own dispositions, not on members another cluster pulled in.
+const out = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, {...v}]));
+for (const c of clusters) {
+  if (!c.members.some(m => base[m]?.d === 'in-scope')) continue;
+  for (const m of c.members.filter(m => base[m]?.d === 'punch-list')) {
+    if (out[m].override) out[m].reason = `cluster override: ${out[m].override}`;
+    else { out[m].d = 'in-scope'; out[m].reason = `cluster ${c.id}`; }
+  }
+}
+const rows = keys.map(k => ({key: k, ...out[k]}));
+for (const r of rows) console.log(`scopeFilter-round-${round}: ${r.key} ${r.d} — ${r.reason}`);
+for (const c of clusters) {
+  const ds = c.members.filter(m => out[m]).map(m => out[m].d);
+  if (ds.length && !ds.includes('in-scope')) console.log(`cluster dropped: ${c.id} — ${c.rule}`);
+}
+console.log(`scope-filter: ${rows.filter(r => r.d === 'in-scope').length} in-scope · ${rows.filter(r => r.d === 'punch-list').length} punch-listed`);
+NODE

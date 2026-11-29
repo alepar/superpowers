@@ -379,7 +379,7 @@ check_abort() { # SKILLS_ROOT
 check_continuity() { # SKILL_DIR
   local f k
   f="$T/cont-step2"; section "$1/SKILL.md" '^#### Step 2 — scope filter$' '^#### ' | collapse > "$f"
-  for k in 'report-verdict --complete --source roast-code/round-<N>' 'roast-design/round-<N>' "round's report path" 'one `finding-route` per scope decision' 'never write the punch-list file from the scope keys'; do
+  for k in 'report-verdict --complete --source roast-code/round-<N>' 'roast-design/round-<N>' "round's report path" 'one `finding-route` per scope decision' 'still comes from the projection, not from the scope keys file'; do
     grep -qF -- "$k" "$f" || echo "(continuity) SKILL.md §Step 2 lacks: $k"
   done
   f="$T/cont-step3"; section "$1/SKILL.md" '^#### Step 3 — file fix beads$' '^#### ' | collapse > "$f"

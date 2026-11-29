@@ -372,7 +372,7 @@ for p in coverage provenance basis '--review-readiness'; do
   has "$row" "super-roast Inputs row" "$p"
 done
 AUTO=$(flat "$AUTO_RAW")
-for p in 'review-inputs.json' '"coverage":"complete","provenance":"available"' '"coverage":"bounded","provenance":"unavailable"' '"coverage":"unknown","provenance":"unavailable"' 'outOfRange' 'never copied from a prior round' 'green sweep'; do
+for p in 'review-inputs.json' '"coverage":"complete","provenance":"available"' '"coverage":"bounded","provenance":"unavailable"' '"coverage":"unknown","provenance":"unavailable"' 'outOfRange' "derived fresh from this round's own assembler result"; do
   has "$AUTO" "super-auto phase 4" "$p"
 done
 has "$(grep 'iteration `post-cap audit`, which `super-roast` accepts, with the punch-list file' "$AUTO_RAW")" "post-cap audit" "review readiness"

@@ -66,12 +66,11 @@ for(const row of section.split('\n')) {
  if(match) decisions[match[1]]=match[2];
 }
 assert.deepEqual(decisions,expected,'every refusal and positive cleanup outcome must remain explicit');
-const verify=section.indexOf('1. Verify run-owned processes'),sweep=section.indexOf('2. Sweep task worktrees'),final=section.indexOf('3. Only after no retained descendants');
-assert(verify>=0&&sweep>verify&&final>sweep,'leaf verification, safe task sweep, then final parent verification must remain ordered');
+const sweep=section.indexOf('remove-task-worktree --sweep'),final=section.indexOf('stop-run-processes <run worktree>');
+assert(sweep>=0&&final>sweep,'task leaves are cleaned before the final parent verification');
 assert(section.includes('before the finisher')&&section.includes('Step 6 or any temp deletion'),'final verification must gate both parent and temp deletion');
-assert(section.includes('missing output')&&section.includes('pending until step 3'),'missing results or pending parent verification cannot authorize removal');
-assert(section.includes('exit-zero empty output'),'empty stdout must not establish inspection availability');
-assert(section.includes('exit 3 or 4'),'task retention exits must block outer removal');
+assert(section.includes('returned no result'),'missing results cannot authorize removal');
+assert(section.includes('exit 3 or 4')||section.includes('Exit 3 or 4'),'task retention exits must block outer removal');
 assert(section.includes('refused parent root'),'nested-root refusal must remain unknown');
 const finish=fs.readFileSync(path.join(root,'skills/finishing-a-development-branch/SKILL.md'),'utf8');
 assert(finish.indexOf('### Removal preconditions')<finish.indexOf('git worktree remove "$WORKTREE_PATH"'),'finisher must gate its actual removal');

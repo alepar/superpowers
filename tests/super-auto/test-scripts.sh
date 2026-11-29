@@ -79,16 +79,73 @@ assert_eq "$code" 2 "missing findings file exits 2"
 
 nojq=$(mktemp -d)
 ln -s "$(command -v bash)" "$nojq/bash"
+ln -s "$(command -v node)" "$nojq/node"
+run env PATH="$nojq" bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter.json" --step-back "$T/sb.md"
+assert_eq "$code" 0 "round mode needs no jq"
+assert_eq "$out" "$expected" "round mode without jq gives the same lines"
+rm -f "$nojq/node"
 run env PATH="$nojq" bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter.json" --step-back "$T/sb.md"
 rm -rf "$nojq"
-assert_eq "$code" 4 "missing jq exits 4"
-assert_eq "$(printf '%s' "$out" | cut -c1-15)" "JQ_UNAVAILABLE:" "missing jq prints the manual-computation line"
-assert_eq "$(printf '%s' "$out" | grep -c 'cluster dropped: <id> — ' || true)" "1" "the manual-computation line includes the cluster dropped rule"
+assert_eq "$code" 4 "missing node exits 4"
+assert_eq "$(printf '%s\n' "$out" | tail -1)" "scope-filter: 7 in-scope · 0 punch-listed" "missing node defaults every key in-scope"
+assert_eq "$(printf '%s\n' "$out" | grep -c 'scope filter not applied (node unavailable)' || true)" "7" "missing node names the default on every line"
+assert_has "$(cat "$T/err")" "NODE_UNAVAILABLE:" "missing node is reported on stderr"
+
+printf '{"goalUnavailable":"the spec has no ## Goal section","findings":[{"key":"[Nit] fmt.rs:3","disposition":"punch-list","reason":"style"}]}\n' > "$T/filter-nogoal.json"
+run bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter-nogoal.json" --step-back "$T/sb.md"
+assert_eq "$code" 0 "goalUnavailable exits 0"
+assert_eq "$(printf '%s\n' "$out" | grep 'fmt.rs:3')" "scopeFilter-round-2: [Nit] fmt.rs:3 in-scope — goal unavailable: the spec has no ## Goal section — defaulted in-scope" "goalUnavailable defaults every key in-scope, ignoring entries"
+assert_eq "$(printf '%s\n' "$out" | tail -1)" "scope-filter: 7 in-scope · 0 punch-listed" "goalUnavailable punch-lists nothing"
+assert_has "$(cat "$T/err")" "GOAL_UNAVAILABLE: the spec has no ## Goal section" "goalUnavailable is reported on stderr"
+printf 'not json' > "$T/filter-bad.json"
+run bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter-bad.json"
+assert_eq "$code" 0 "malformed filter JSON exits 0"
+assert_eq "$(printf '%s\n' "$out" | tail -1)" "scope-filter: 7 in-scope · 0 punch-listed" "malformed filter JSON defaults every key in-scope"
+assert_has "$(cat "$T/err")" "FILTER_UNREADABLE:" "malformed filter JSON is reported on stderr"
+: > "$T/filter-empty.json"
+run bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter-empty.json"
+assert_eq "$(printf '%s\n' "$out" | tail -1)" "scope-filter: 7 in-scope · 0 punch-listed" "empty filter file defaults every key in-scope"
+printf '{"findings":{"x":1}}' > "$T/filter-obj.json"
+run bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter-obj.json"
+assert_eq "$code" 0 "findings given as an object exits 0"
+printf '{"findings":[{"key":"[Nit] fmt.rs:3","disposition":"out-of-scope","reason":"x"},{"key":"[Should-fix] y.rs:4","reason":"no disposition"}]}' > "$T/filter-offgrammar.json"
+run bash "$S" --round 2 --findings "$T/keys" --filter "$T/filter-offgrammar.json"
+assert_eq "$(printf '%s\n' "$out" | grep -c 'unrouted by filter' || true)" "6" "off-grammar or missing dispositions leave their keys unrouted"
 
 echo
 echo "report-status"
 RS="$REPO_ROOT/skills/super-auto/scripts/report-status"
 RF="$SCRIPT_DIR/fixtures/report-status"
+echo "report-status --buckets"
+cat > "$T/return.json" <<'RET'
+{"completed":["bd-1","bd-2"],"escalated":["bd-3"],"pendingRetry":[],"parked":[],"stalled":false,"stopReason":"ready-drained","review":"ready","sweep":"SWEEP DEFERRED (caller-owned)","slowness":["merge backlog"],"worktreesKept":[],"processSweep":{"stopped":["1 node"],"survived":[],"unknown":["/tmp/x — failed inspection"],"kept":[]},"authRefused":[{"id":"bd-3","refused":"docker run"}],"humanActions":["bd-2: remove /srv/cache, permission refused"],"closureUnconfirmed":[]}
+RET
+printf 'codeBuckets:\n  slowness: hot-file cap raised; merge backlog\n  authRefused: bd-9, bd-1\n  humanActions: bd-9: restart the db\n' > "$T/prior-run.md"
+run bash "$RS" --buckets "$T/return.json" "$T/prior-run.md"
+assert_eq "$code" 0 "--buckets exits 0"
+expected='codeBuckets:
+  completed: bd-1, bd-2
+  escalated: bd-3
+  pendingRetry:
+  parked:
+  stalled: false
+  stopReason: ready-drained
+  review: ready
+  sweep: SWEEP DEFERRED (caller-owned)
+  slowness: hot-file cap raised; merge backlog
+  worktreesKept:
+  processSweep: stopped 1 · survived 0 · unknown 1 · kept 0 — unknown: /tmp/x — failed inspection
+  authRefused: bd-9, bd-3
+  humanActions: bd-9: restart the db; bd-2: remove /srv/cache, permission refused
+  closureUnconfirmed:'
+assert_eq "$out" "$expected" "--buckets renders every bucket; slowness, authRefused and humanActions accumulate once each, completed refusals drop"
+run bash "$RS" --buckets "$T/missing.json"
+assert_eq "$code" 2 "--buckets with a missing file exits 2"
+{ sed '/^codeBuckets:/,$d' "$RF/clean.md"; bash "$RS" --buckets "$T/return.json"; } > "$T/buckets-run.md"
+run bash "$RS" "$T/buckets-run.md"
+assert_has "$out" "qualifier: permission refused: 1 tasks untested" "authRefused becomes a qualifier"
+assert_has "$out" "qualifier: human actions pending" "humanActions becomes a qualifier"
+
 echo "caller-owned root acceptance"
 run node - "$RS" "$T" <<'ACCEPTANCE'
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');

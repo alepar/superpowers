@@ -54,6 +54,10 @@ The schema home for `run.md`: every field's name and line format. The numbered i
 | `codeBuckets.slowness` | `  slowness: <items>`, appended across invocations | 6 | super-auto |
 | `codeBuckets.worktreesKept` | `  worktreesKept: <worktree-or-temp-root — reason>, …` (empty after verified resource cleanup; unavailable cleanup names unchecked roots) | 6 | super-auto |
 | `codeBuckets.processSweep` | `  processSweep: stopped <N> · survived <M> · unknown <U> · kept <K>[ — survived: <fact>; unknown: <root-or-pid — failed inspection>; kept: <pid command — reason>; …]` (preserve stopped/survived/unknown/kept facts; unavailable sweep or missing output is unknown) | 6 | super-auto |
+| `codeBuckets.stopReason` | `  stopReason: <super-code's stopReason>` | 6 | super-auto |
+| `codeBuckets.authRefused` | `  authRefused: <bead ids>`, tasks quarantined because the permission layer refused their commands or a reviewer returned BLOCKED_AUTH (untested scope) | 6 | super-auto |
+| `codeBuckets.humanActions` | `  humanActions: <id: action>; …`, what a human should do: cleanup a task could not do, and precondition holds (`BLOCKED-PRECONDITION`) | 6 | super-auto |
+| `codeBuckets.closureUnconfirmed` | `  closureUnconfirmed: <bead ids>`, landed work whose tracker closure could not be confirmed | 6 | super-auto |
 | `sweepFix` | `sweepFix: <N> failing → <fix bead ids> · re-run <result> @ <sha>`, then ` · regression <K> failing → <fix bead id> · re-run <result> @ <sha>` when the regression-only bead ran; `<result>` in the `codeBuckets.sweep` form | 6 | super-auto |
 | `productDone` | `productDone: <sha> — <each quoted element of the user's request: its landed change and passing check>` | 6 | super-auto (SKILL.md §Who required each check) |
 | `agentChecks` | `agentChecks:` then one `- <check> · <proposed by> · <result \| unmet>` line per `agent`-sourced check | 6 | super-auto (SKILL.md §Who required each check) |
@@ -71,15 +75,31 @@ The schema home for `run.md`: every field's name and line format. The numbered i
 | `approvals · coverage-amend-<loop>-<K>` | `- coverage-amend-<loop>-<K> · <each finding's disposition, marked auto \| human>`, the `coverage-round-<N>` line format | 7 | super-design (Amend Mode's coverage step) |
 | `redesign-<loop>-<K>` | `redesign-<code\|design>-<K>: round <N> · triggers <list> · amended <§s\|none> · lastGood <sha\|-> · designRoast <r<M>\|r<M> fixed\|skipped — design cap spent\|none\|-> · state <started\|amend-checked\|specs-committed\|beads-filed\|applied\|aborted — <reason>\|thrash — lastGood breach>`, one line per K, rewritten in place | 7 | the calling loop's orchestrator (super-auto code loop; super-design design loop), at each transition |
 | `baseAbsorbed` | `baseAbsorbed: <base sha> → <merge sha>, <N> conflicted files`, one line per absorption | 7 | super-auto |
-| `stepBackCode-round-<N>` | the line format `super-design/step-back-prompt.md` defines, its decision `local \| redesign` (`patch` is accepted on read as `local`), including the `local — gate not computable: <reason>`, `redesign — forced: step-back record rejected: <reject lines>` and `local — redesign declined by human` forms | 7 | super-auto |
+| `stepBackCode-round-<N>` | the line format `super-design/step-back-prompt.md` defines, its decision `local \| redesign` (`patch` is accepted on read as `local`), including the `local — gate not computable: <reason>`, `redesign — forced: step-back record rejected: <reject lines>` and `local — redesign declined by human` forms, plus `local — step-back check unavailable: <stderr>` and `local — mechanical trigger disputed: <evidence>` | 7 | super-auto |
 | `stepBackDesign-round-<N>` | the line format `super-design/step-back-prompt.md` defines, its decision `local \| redesign` (`patch` is accepted on read as `local`), including the forms listed for `stepBackCode-round-<N>` | 7 | super-design |
-| `scopeFilter-round-<N>` | `scopeFilter-round-<N>: [SEV] <location> in-scope \| punch-list — <reason>`, one line per finding, then any `cluster dropped: <cluster id> — <rule>` lines verbatim from `scripts/scope-dispositions` | 7 | super-auto |
+| `scopeFilter-round-<N>` | the lines `scripts/scope-dispositions --round <N>` prints, verbatim (its header holds the grammar): one `scopeFilter-round-<N>: [SEV] <location> in-scope \| punch-list — <reason>` line per finding, then any `cluster dropped:` lines | 7 | super-auto |
 | `scope-filter` | `scope-filter: <in-scope> in-scope · <punch> punch-listed`, ending each round's block | 7 | super-auto |
 | `regressionPass-round-<N>` | `regressionPass-round-<N>: <K> filed · <keys> · no re-roast` | 7 | super-auto |
 
 ## Required contents
 
-`run.md` holds the fields in §Field table as they become known. At creation, before phase 1, it holds `flags`, `phase`, `codeMechanism`, `runTag`, `context`, `idea`, `branch` and `base` (the caller created the workspace in pre-flight); each other field is added when the phase that produces it returns. Omitted is not the same as empty: a resume reading no `epic:` line knows phase 1 never got that far, while an `epic:` with a blank value is a malformed file. Every field is read back on resume and trusted, so dropping one lets a resume redo work or reverse a decision already made.
+`run.md` holds the fields in §Field table as they become known. At creation, before phase 1, it holds `flags`, `phase`, `codeMechanism`, `runTag`, `context`, `idea`, `branch` and `base` (the caller created the workspace in pre-flight), in this shape:
+
+```markdown
+# super-auto run — YYYY-MM-DD-<slug>
+
+flags: planOneShot=<t/f> skipPlanRoast=<t/f> skipCodeRoast=<t/f> autonomous=<t/f>
+phase: design
+codeMechanism: <Workflow | ordinary-subagents>
+runTag: <slug>-<UTC yyyymmddThhmmss>
+context: <the context-preflight line, verbatim>
+
+idea: <the invocation's idea text, verbatim>
+branch: super-auto/<slug>
+base: <the branch this run merges back into>
+```
+
+Each other field is added when the phase that produces it returns. Omitted is not the same as empty: a resume reading no `epic:` line knows phase 1 never got that far, while an `epic:` with a blank value is a malformed file. Every field is read back on resume and trusted, so dropping one lets a resume redo work or reverse a decision already made.
 
 1. **Flags** — `planOneShot`, `skipPlanRoast`, `skipCodeRoast`, `autonomous`, resolved once per SKILL.md §Inputs (stated values, else defaults) and recorded; a resume reads the recorded `flags:` line and never re-asks or re-applies the defaults, since either would let a resume flip a decision the run is partway through acting on.
 
@@ -102,7 +122,7 @@ The schema home for `run.md`: every field's name and line format. The numbered i
 4. **Parked items** — each with its source report:
    - escalations: a roast finding that reached no verdict at all;
    - beyond-cap: a severe finding the panel cap left unjudged, or one under the report's `## Not verified (dedupe failed or judge lost)` heading;
-   - degraded-verdict: a sibling's own mandated pause that autonomous mode answered on the human's behalf instead of asking, such as a declined re-roast-at-raised-`config.panelCap` offer, or a `clean [low coverage]` / `clean [panel-capped: N unverified]` verdict autonomous mode proceeded past. Recorded with which branch was taken, e.g. `"clean [low coverage] — proceeded"`. A goal- or scope-changing redesign the phase-5 step-back proposed and autonomous mode did not apply is this kind too: `"redesign proposed, not applied — <one line>"`. The redesign cycle adds the park texts below, each recorded as a `degraded-verdict`: `"redesign budget spent"`, `"redesign gate not computable — <reason>"`, `"redesign declined by human — <triggers>"`, `"redesign aborted — <reason>"`, `"redesign incomplete — <step>: <cause>"` and `"amend roast finding not fixed — <key>"`;
+   - degraded-verdict: a sibling's own mandated pause that autonomous mode answered on the human's behalf instead of asking, such as a declined re-roast-at-raised-`config.panelCap` offer, or a `clean [low coverage]` / `clean [panel-capped: N unverified]` verdict autonomous mode proceeded past. Recorded with which branch was taken, e.g. `"clean [low coverage] — proceeded"`. A goal- or scope-changing redesign the phase-5 step-back proposed and autonomous mode did not apply is this kind too: `"redesign proposed, not applied — <one line>"`. The redesign cycle adds the park texts below, each recorded as a `degraded-verdict`: `"redesign budget spent"`, `"redesign gate not computable — <reason>"`, `"redesign declined by human — <triggers>"`, `"redesign aborted — <reason>"`, `"redesign incomplete — <step>: <cause>"`, `"amend roast finding not fixed — <key>"` and `"mechanical trigger disputed — <triggers>: <evidence>"`. Phases 4–6 add `"roast report unparsable — <report>: <reason>"`, `"base not absorbed — <files>"` and `"review collection gap — <gap>"` (SKILL.md §Phase sequence, phase 4; SKILL.md §Gates, final-SHA evidence and base drift; SKILL.md §Review collection);
    - graph-change: an edge change or proposal from super-design's parallelism pass that was not applied (outside the safe class), as super-design recorded it beside its `graph-pass:` line.
 
    Run attribution uses these existing records, without a new top-level field: retain an open
@@ -129,11 +149,11 @@ The schema home for `run.md`: every field's name and line format. The numbered i
 
    `roastCodeExit` is written by `super-auto` the moment the phase-5 loop ends (SKILL.md §Loop exits): `converged`, `thrash`, `capped`, or `operator-skipped (<reason>)` when the operator ended it early. Any value means the loop has ended, and a resume starts no further round (resume.md §Resuming at a phase). Absent when the loop never ran (`skipCodeRoast`) or has not ended.
 
-6. **Code buckets** — `completed`, `escalated`, `pendingRetry`, `parked`, `stalled`, `review`, `sweep`, `slowness` (appended across invocations, not overwritten), `worktreesKept`, `processSweep`, recorded verbatim at every phase 3→4 transition and overwritten on each fix-loop re-entry, because the latest `super-code` return is the current truth. The exception is `sweep`, which phase 6 rewrites after each sweep it runs (SKILL.md §Phase 6 — report). `super-code` returns them once and does not persist them, and report-prompt.md §Sections and their sources reads them. `completed` describes delivered code; `worktreesKept` and `processSweep` independently describe cleanup. Preserve unknown inspection, known survivors and deliberate retention with their resource paths even when code landed. Older processSweep lines without unknown/kept counts leave those outcomes unrecorded, rather than verified empty.
+6. **Code buckets** — `completed`, `escalated`, `pendingRetry`, `parked`, `stalled`, `stopReason`, `review`, `sweep`, `slowness` (appended across invocations, not overwritten), `worktreesKept`, `processSweep`, `authRefused`, `humanActions`, `closureUnconfirmed`. At every phase 3→4 transition and on each fix-loop re-entry, the block is replaced by the output of `bash <this skill's dir>/scripts/report-status --buckets <super-code's return saved as JSON> RUN_MD`, because the latest `super-code` return is the current truth; the renderer is the one source of these line formats. With RUN_MD it carries `slowness`, `authRefused` and `humanActions` forward, so a later invocation's empty lists do not erase an earlier refusal or human action. An older `processSweep` line without unknown/kept counts leaves those outcomes unrecorded, not verified empty. The exception is `sweep`, which phase 6 rewrites after each sweep it runs (SKILL.md §Phase 6 — report). `super-code` returns them once and does not persist them, and report-prompt.md §Sections and their sources reads them. `completed` describes delivered code; `worktreesKept` and `processSweep` independently describe cleanup.
 
-   Refresh them from the tracker as phase 3 proceeds, so a session that ends inside phase 3 resumes with the last completed round: closed task beads under the epic are `completed`, quarantined ones `escalated`. A `review: <id>` bead (label `sp:review`) is `super-code`'s bookkeeping, never a task, and a task whose review bead is still open is in flight. When `super-code` returns, overwrite the buckets with its returned fields verbatim.
+   Keep the buckets roughly current from the tracker as phase 3 proceeds, so a session that ends inside phase 3 resumes close to where it stopped: closed task beads under the epic are `completed`, quarantined ones `escalated`. A `review: <id>` bead (label `sp:review`) is `super-code`'s bookkeeping, never a task, and a task whose review bead is still open is in flight.
 
-   `review` records the verdict of `super-code`'s final whole-epic review: `ready` or `not ready (<summary>)`. A `run.md` written before this form has `CLEAN` or `<verdict> (<N> confirmed)`; read them as `ready` and `not ready`. Under `deferSweep` each invocation's review is informational; the report describes the latest verdict after the phase-6 sweep, while its outstanding items come from the accumulated projection per SKILL.md §Final-review items. That review is mandatory even when `skipCodeRoast` is set.
+   `review` records the verdict of `super-code`'s final whole-epic review: `ready` or `not ready (<summary>)` (older forms: §Field table). Under `deferSweep` each invocation's review is informational; the report describes the latest verdict after the phase-6 sweep, while its outstanding items come from the accumulated projection per SKILL.md §Final-review items. That review is mandatory even when `skipCodeRoast` is set.
 
    `sweep` is the run's one full-suite result in the §Field table form, stamped with the SHA it measured; it reads `SWEEP DEFERRED (caller-owned)` until phase 6. `scripts/report-status` counts it as a pass only in that form with zero failed and zero errors, stamped at the report's tip as report-prompt.md §The status block defines it; any other value becomes a qualifier.
 
@@ -191,13 +211,9 @@ The schema home for `run.md`: every field's name and line format. The numbered i
      scope-filter: 1 in-scope · 1 punch-listed
      ```
 
-     A cluster whose members were all punch-listed adds a `cluster dropped: <cluster id> — <rule>` line, copied from `scripts/scope-dispositions` before the aggregate line; the report surfaces its rule in Remaining. A finding pulled in by its cluster (SKILL.md §Step 2 — scope filter) records
-     `in-scope — cluster <id>`; a member kept out by the filter's `clusterOverride` records
-     `punch-list — cluster override: <reason>`.
-
-     The block ends with one aggregate line, `scope-filter: <in-scope> in-scope · <punch>
-     punch-listed`, written by `super-auto` in the same phase-5 step — not by the scope-filter
-     pass itself. A resume matches each round's findings against this record exactly on the
+     The lines are `scripts/scope-dispositions`'s output, copied verbatim; its header defines
+     the cluster pull-in, override, `cluster dropped:` and aggregate `scope-filter:` lines. The
+     report surfaces a dropped cluster's rule in Remaining. A resume matches each round's findings against this record exactly on the
      `[SEV] <location>` key and replays the disposition rather than re-dispatching the filter.
    - `regressionPass-round-<N>` — the one last fix pass a `[converged]` round gets, once per run
      (SKILL.md §Last fix pass): its `[fix-regression]` findings and its in-scope Should-fix findings.
@@ -231,7 +247,7 @@ The schema home for `run.md`: every field's name and line format. The numbered i
 Use existing `approvals:` records, with one JSON object per line after `- review-collection · `.
 Before launch commit `{"invocationId":"inv-a","workspace":"<workspace>","reviewPath":"<workspace>/final-review-inv-a.md","review":"pending","required":[],"settled":false}`, where `<workspace>` is the super-code workspace relative to the repo root, e.g. `.superpowers/sdd/bd-root-plan`. `run.md` is committed, so its paths never carry a home directory or host layout: readers resolve a relative `workspace`/`reviewPath` against the repo root, and an absolute one, written by older runs, still reads. Pass that ID and the exact Git-relative `run.md` path as `reviewRunFile` to either coordinator mechanism (Workflow args, or `· reviewRunFile <Git-relative path>` in the ordinary Launch line); runTag remains the enclosing run identity. Preserve both fields on an explicit unsettled resume; after settlement mint a fresh invocation ID. The caller adds relative `required` files when a known direct input is required beyond discovered `.diff`/assembled/split inputs. These are collection facts, not new producer result fields.
 
-After confirmed settlement, `report-status --collect RUN_MD --invocation ID --workspace WORKSPACE --review PATH_OR_none --verdict REVIEW [--required RELATIVE_FILE]...` appends the settled intent before copying. Preserve the exact original required-input list. `reviewPath:null` records a null result: only `review:"no work landed"` permits collection without a review. Any other null/missing review leaves an evidence gap, owned by the orchestrator; no clean review/source is invented. Unexpected recoverable bundle artifacts with a null result are still extracted and archived, with a gap requiring reconciliation.
+After confirmed settlement, `report-status --collect RUN_MD --invocation ID --workspace WORKSPACE --review PATH_OR_none --verdict REVIEW [--required RELATIVE_FILE]...` appends the settled intent before copying. Preserve the exact original required-input list. `reviewPath:null` records a null result: only `review:"no work landed"` permits collection without a review. Any other null/missing review leaves an evidence gap, owned by the orchestrator. Unexpected recoverable bundle artifacts with a null result are still extracted and archived, with a gap requiring reconciliation.
 
 The helper appends complete extraction JSON under `finding-source`, preserving immutable `ID/final` and `ID/cluster-N` identities and every section/position/key/text, with an archive pointer under `reviews/ID/`. It copies final/cluster review files, the direct `.diff` when present, and the complete assembled input directory, checking declared files and split manifest slices. An interrupted copy is replayable before completion. Identical copies do not change; conflicting bytes remain untouched. Completion adds `complete:true`, `files:[{"path":"<bundle-relative path>","sha256":"<hash>"}]` and `gaps:[]`; missing/incomplete/conflicting artifacts add `complete:false` and nonempty `gaps`. Earlier records and supported finding dispositions remain append-only. The last collection record per invocation describes recovery progress; it never disposes a finding.
 
@@ -241,10 +257,8 @@ It requires the exact original invocation/workspace/ordered required inputs, the
 It appends `recovery:{"kind":"settled-null","recordSha256":"<hash>","review":"<old verdict>"}`;
 the hash is SHA-256 of UTF-8 `JSON.stringify` of the immediately preceding valid settled-null
 record in parsed property order. Every later snapshot retains that marker and recovered path/
-verdict. Plain replay/file presence does not promote null; malformed/missing markers and arbitrary
-source changes remain gaps. Preserve every original unavailable event. This recovery reconciles
-preservation only: a new bounded review is a fresh invocation/artifact, not a fabricated original
-whole-range result.
+verdict. Preserve every original unavailable event. This recovery reconciles preservation only:
+a new bounded review is a fresh invocation and artifact.
 
 For a bounded captured-source report, write new `bounded-draft.md` and `bounded-coverage.json`
 inside its existing `assembled/final-review-ID-final/` directory so normal bundle collection
@@ -255,7 +269,7 @@ all original gaps. `dispatch-text bounded-review` validates source and writes th
 report exclusively with forced `not ready` and whole-epic untested scope. Collection completion
 means those bytes were preserved; whole-range acceptance remains pending.
 
-`report-status --collect RUN_MD` replays all retained collections. It verifies complete archive hashes even after source cleanup. Exit 0 confirms preservation; exit 3 leaves pending/gaps and requires preserving the source workspace plus archive before later invocation or cleanup; exit 2/4 establishes no collection. Unsettled intents require ledger/result confirmation, not inference from artifact presence. A missing source extraction retains known inline occurrences and exposes unavailable coverage. Ordinary `report-status RUN_MD` is read-only: with new records it adds `outstanding findings: N`, `review collections pending: N`, `review collection gaps: N` and/or `finding evidence gaps: N` qualifiers as applicable, derived from this collection history and the shared outstanding projection. Unavailable tooling/projection is qualified explicitly. Without new records legacy status output is unchanged.
+`report-status --collect RUN_MD` replays all retained collections. It verifies complete archive hashes even after source cleanup. Exit 0 confirms preservation; exit 3 leaves pending/gaps and requires preserving the source workspace plus archive before later invocation or cleanup; exit 2/4 establishes no collection (an unsettled intent is settled per SKILL.md §Review collection). A missing source extraction retains known inline occurrences and exposes unavailable coverage. Ordinary `report-status RUN_MD` is read-only: with new records it adds `outstanding findings: N`, `review collections pending: N`, `review collection gaps: N` and/or `finding evidence gaps: N` qualifiers as applicable, derived from this collection history and the shared outstanding projection. Unavailable tooling/projection is qualified explicitly. Without new records legacy status output is unchanged.
 
 ## Caller-owned root acceptance
 
@@ -296,7 +310,8 @@ decision or infer acceptance from child closure. Retain every reserved human gat
 Optional `findingAcceptance` entries carry `{ref, judgment:"supported", effect, basis, evidence}`.
 The existing caller assessment judges `effect:"required"` with the named `requirement` it blocks,
 or `effect:"nonblocking"` with evidence supporting its exclusion from required acceptance. Judge
-each outstanding projected finding/group once using an exact original source ref; explicit links
+each outstanding projected finding/group's acceptance relevance once, from an exact original
+source ref, and record the basis; explicit links
 make duplicate occurrences one group, while all their original refs remain available. A deferred
 or explicitly non-actionable source item is not automatically a required code defect. Missing or
 unsupported relevance is an acceptance gap. This judgment changes only its acceptance effect:
@@ -327,6 +342,11 @@ acceptance; keep the root open and name each owner and evidence gap.
 
 ## Finding continuity records and projection
 
+A finding stays outstanding until a supported `finding-disposition` accounts for it. A later
+ready verdict, a closed or merged fix bead, a task's success, a passing sweep, a step-back
+dissolution, an empty key stream or silence is not that evidence. This is the one statement of
+the rule; the sections that route findings point here.
+
 Append the finding records below to the existing `approvals:` block. Preserve earlier records
 across code bucket replacement; the latest review verdict describes its own invocation, while
 this projection accounts for outstanding findings from every retained source. These additive
@@ -344,15 +364,13 @@ Keep the original artifact alongside the extraction. Relative artifact paths res
 run.md directory; when archiving, update only `artifact` to the retained copy, preserving
 `source` and the complete occurrence array. Source identity is never derived from archive paths.
 An unavailable artifact reports a gap while its inline extraction still preserves known findings.
-Extraction failure is a gap, never a replacement empty source. An explicit clean recognized
+An explicit clean recognized
 review may have `occurrences:[]`; a run with no retained sources has unknown coverage.
 
 **Declared producer population.** `roast-design` and `roast-code` retain the complete actual
 settled report/input lists consumed by their respective ledger producers, including earlier,
 amend, keys-only and genuinely empty inputs. At handoff/resume the outer owner collects complete
-original extractions for every declared input. A ledger requires its matching-loop declaration;
-even a genuine zero-row header cannot prove which inputs were consumed. Missing/ambiguous inputs,
-truncated ledgers, unavailable original bytes and incomplete extraction remain coverage gaps.
+original extractions for every declared input. A ledger requires its matching-loop declaration.
 The gate checks report-key membership against ledger rows in both directions for transport
 consistency only; this never supplies occurrence identity, links, relevance or resolution.
 
@@ -392,8 +410,7 @@ deduplication: the population artifact is a JSON array of objects each carrying 
 When both are present they must agree. A key-only row must select exactly one physical line;
 equal display keys on different lines require explicit `line`. Missing, malformed, contradictory
 or ambiguous bindings fail. These fields validate transport only; occurrence identity remains
-the exact ref. Other fields such as `artifact` or `groupRef` confer no identity. Do not reconstruct this historical input from current keys or a later
-outstanding projection. Keep the original bytes and hash even when later supported dispositions
+the exact ref. Other fields such as `artifact` or `groupRef` confer no identity. Keep the original bytes and hash even when later supported dispositions
 change the outstanding population. A different actual selection needs a new explicit supported
 owner judgment and retained producer snapshot; preserve earlier correspondence and history.
 
@@ -409,16 +426,6 @@ retained source extraction; missing, untyped or unsupported population remains a
 accepts no version-1 `source`, `retainedArtifact`, `retainedSha256` or `interpretation` fields.
 Repeated identical partitions are idempotent; conflicting or malformed associations remain gaps.
 
-This is the caller's actual selected producer snapshot, not all raw occurrences or an invented
-current outstanding population. The supported selection judgment must use the full validated
-projection and actual source/disposition evidence. Partition equality authenticates transport;
-it does not prove producer completeness or the truth of that judgment. Missing original
-producer input or unsupported selection stays a coverage gap. Correspondence creates no finding
-source, link, routing, relevance, disposition, canonical authority, source readiness or root
-acceptance. Keep the separate source projection and all raw occurrences/dispositions, including
-unselected outstanding items; independently satisfy relevance, readiness, native evidence and
-other root gates. Version 1 archival/legacy behavior and canonical reconstruction are unchanged.
-
 For a malformed historical report requiring a judged retained interpretation, add:
 
 ```json
@@ -428,7 +435,6 @@ For a malformed historical report requiring a judged retained interpretation, ad
 Original strict extraction must fail while the compact parser still recognizes its kind/verdict.
 The adapter kind/verdict and `originalVerdict` must match that historical outcome. Keep failure
 receipts and independent completeness judgment in `evidence`; limitations identify interpretation.
-A valid ordinary report cannot take this rewrite route, and an unrecognized source remains a gap.
 The gate validates bytes, refs and parser outcomes; the owner must support semantic completeness.
 A valid-empty adapter cannot authorize refs into another source or replace an unknown population.
 
@@ -438,14 +444,13 @@ match exactly, and position is the extractor's positive section-local integer. S
 wording, severity and key alone do not link appearances. Append
 `- finding-link · {"refs":[<ref>,<other-ref>],"basis":"why these appearances are the same obligation"}`
 only after judging the explicit match. Links combine referenced occurrences transitively.
-Ambiguous matches remain separate. Archive copies with identical source/section/position and
+Link only appearances you judge to be the same defect; leave unsure ones separate. Archive copies with identical source/section/position and
 text deduplicate; conflicting extractions retain text variants, expose a gap and keep affected
 findings outstanding even if a disposition claims resolution.
 
 **Routing.** Append `- finding-route · {"ref":<ref>,"owner":"<bead>","fix":"<fix bead>",
 "deferred":"<reason>"}` as one JSON line, with any nonempty subset of owner/fix/deferred.
-Deferral is explicit routing, not inferred from a section name. A fix-task assignment, closed
-bead, success claim or a later silent/ready review leaves the finding outstanding. A `deferred` reason beginning `pending human decision:` marks a human-gated item awaiting a human's decision; it stays outstanding until a supported `finding-disposition` cites the human's recorded approval line.
+Deferral is explicit routing, not inferred from a section name. A `deferred` reason beginning `pending human decision:` marks a human-gated item awaiting a human's decision; it stays outstanding until a supported `finding-disposition` cites the human's recorded approval line.
 
 **Supported disposition.** Append
 `- finding-disposition · {"ref":<ref>,"disposition":"resolved","judgment":"supported",
@@ -453,11 +458,9 @@ bead, success claim or a later silent/ready review leaves the finding outstandin
 "verification":"exact relevant check and observed repaired behavior"}` as one JSON line.
 A rejection uses `"disposition":"rejected"`, keeps its reasoning in `basis` and supporting
 references in the nonempty `evidence` array, and does not require `verification`. Helpers validate
-references and required fields. The owning agent first judges whether the evidence semantically
-supports this particular fix or rejection, then records `judgment:"supported"`; a nonempty
-file name or a successful task is insufficient. Verification of a fix supplied by another task
-uses the same contract. A passing sweep settles only the measurement obligation it establishes;
-it cannot stand in for verification of unrelated actionable findings. Unsupported disposition
+references and required fields. Record `judgment:"supported"` when the evidence shows this
+particular fix works, or this rejection holds. Verification of a fix supplied by another task
+uses the same contract. Unsupported disposition
 records remain visible with a gap and do not resolve findings. A supported disposition applies
 to the explicitly linked group; other appearances remain independent.
 
@@ -473,9 +476,8 @@ Add `--keys` for the legacy punch-list transport: one exact original key per lin
 outstanding deferred groups, deduplicated in first appearance order. Resolved/rejected findings
 and active nondeferred findings are excluded. This is derived from the same validated projection;
 an empty key stream alone cannot establish clean acceptance. Detailed JSON retains all distinct
-occurrences despite equal printed keys. Consumers must check exit status and gaps, and use the
-full projection for Remaining/resume/status rather than treating the latest ready verdict as
-clearance of earlier findings.
+occurrences despite equal printed keys. Consumers check exit status and gaps, and use the full
+projection for Remaining, resume and status.
 
 Optional `--external FILE` consumes a supplementary JSON object
 `{"version":1,"records":[{"type":"finding-link",...},{"type":"finding-disposition",...}]}`.
@@ -488,11 +490,10 @@ are applied individually. Omitting this optional argument does not imply an exte
 Exit 0 means projection validated; 3 means projection returned retained findings plus explicit
 gaps; 2 means bad CLI or unreadable run record and no projection; 4 means Node unavailable.
 In key mode gaps go to stderr as `FINDING_GAP:`; JSON mode includes them in `gaps`.
-No jq is required by projection (the legacy round mode still uses its existing jq/manual fallback).
+Neither mode needs jq.
 If Node is unavailable, `NODE_UNAVAILABLE:` is printed on stderr and no projection is established:
 retain all known occurrences, manually follow explicit links and supported dispositions, and
-list every unresolved deferred key plus any evidence gaps. Never interpret unavailable output
-as an empty punch list or a clean review.
+list every unresolved deferred key plus any evidence gaps.
 
 Projection JSON also carries additive `metrics` over retained sources: raw `occurrences`,
 `occurrenceGroups`, actionable `findings`, supported `repaired`/`rejected`, `outstanding`,
@@ -569,11 +570,15 @@ codeBuckets:
   pendingRetry:
   parked: bd-415
   stalled: false
+  stopReason: ready-drained
   review: ready
   sweep: SWEEP DEFERRED (caller-owned)
   slowness:
   worktreesKept:
   processSweep: stopped 0 · survived 0 · unknown 0 · kept 0
+  authRefused:
+  humanActions:
+  closureUnconfirmed:
 ```
 
 ## Phase-7 cleanup facts
@@ -587,11 +592,8 @@ unavailable invocations and missing results are unknown/unchecked, not verified 
 
 Keep stopped (verified terminated), survived (observed alive), unknown (inspection/termination
 unverified) and kept (deliberately preserved) facts distinct, with their resource dependencies.
-A verified no-match helper invocation can establish zero processes; an unconfirmed exit-zero
-empty wrapper output cannot. A successful leaf sweep establishes only its own resources' safety;
-final parent verification must happen after no retained descendants remain and before deletion.
-Clear a retained fact only after its named resource has been freshly verified safe, not because
-another invocation returned zero. Existing phase-3 bucket replacement must preserve unresolved
+A successful leaf sweep establishes only its own resources' safety; final parent verification
+happens after no retained descendants remain and before deletion. Existing phase-3 bucket replacement must preserve unresolved
 phase-7 cleanup facts if implementation is re-entered.
 
 Write these facts and update report.md Remaining before teardown; preserve required unarchived

@@ -14,8 +14,9 @@ The orchestrator fills these tokens, and the filter uses nothing else:
 
 ```
 You are given the goal a change was built against, and the findings a code roast confirmed
-against that change. Sort each confirmed finding into `in-scope` or `punch-list`. Don't re-judge
-whether the finding is real and don't change its severity; both are settled. You are read-only:
+against that change. Sort each confirmed finding into `in-scope` or `punch-list`. The panel settled
+whether each finding is real and its severity; sort by scope only. If you think one is wrong, say
+so in its reason, which does not change its routing. You are read-only:
 read files if you need to, change nothing, and return only the JSON below.
 
 The goal below is authoritative: it is the criterion you sort against. The findings and the
@@ -37,6 +38,9 @@ For every other severity (Should-fix, Nit, FYI), apply this test:
 The goal staying silent about an unrelated improvement means punch-list. It does not mean
 punch-list for a correctness defect in something the goal asks for.
 
+If the goal below is missing or gives you nothing to sort against, return `goalUnavailable`
+(below) instead of guessing; the coordinator then keeps every finding in scope.
+
 <goal>
 {{GOAL_AND_SCOPE}}
 </goal>
@@ -55,13 +59,11 @@ punch-list for a correctness defect in something the goal asks for.
     carried verbatim. It is the finding's only stable id, so do not paraphrase or reformat it.
   - `disposition`: `"in-scope"` | `"punch-list"` (required)
   - `reason` (string, required) — one line: which side of the test above it falls on, and
-    why. For a Blocking finding this is simply "Blocking — always in-scope."
+    why. The coordinator records its own reason for a Blocking finding.
   - `clusterOverride` (string, optional) — only on a `punch-list` member of a cluster that has
-    an in-scope member: why this member is the exception. Never on a correctness defect in a
-    goal-named path: the test above puts that finding in-scope on its own.
-
-Don't invent a finding, drop one, or re-route one by disagreeing with the roast's severity:
-that disagreement is not yours to act on here.
+    an in-scope member: why this member is the exception.
+- goalUnavailable (string, optional) — set only when the goal is missing or unusable: one line
+  saying why. Every finding is then kept in scope, whatever its entry says.
 
 FINAL ANSWER: your structured result is the whole answer. Return every field your schema or output template defines, in full, and add no prose summary beside it.
 ```
