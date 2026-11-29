@@ -65,6 +65,28 @@ changes, each giving a format one source or a precondition failure a route:
   check's own parser), and `--rules` (the designer prompt pastes the rule list instead of a hand copy).
 - `coverage-precheck`'s header is the coverage ledger's grammar source, the `graph` line shape included.
 
+## Step-back: design-first method (2026-11-28)
+
+Bead `super-plan-yzu`, the human partner's call after a blind trial of the per-rule method
+below on thirteen landed fixes. That trial found its fixes narrower than the owner's (coded
+narrower than the landed fix in 10 of 18 ratings against 4 for a plain "how should this be
+fixed?") and its main change left to the owner in 7 to 11 of 18. A design-first prompt was the
+closest of four where the owner went on to redesign and the furthest where the owner fixed
+locally, and it loosened about four times as many rules the owner kept. A forced round is the
+case where local fixes have already failed, so the method goes there and nowhere else.
+- **What changed.** The traced-defect section starts from `target:`, the design in which the
+  finding could not occur. The rules are what stands between the current design and it. A rule
+  is kept on evidence of who relies on it and what would break; reliance alone is the cost of
+  a change. The fix is the largest step toward the target that closes the traced findings; a
+  local fix names the kept rule that blocks every larger step. "Change the one fewer things
+  rely on" and "keep is a normal verdict" are gone.
+- **Grammar.** One new required line, `target:`, ahead of `chain:`. Everything else in the
+  rules list and the judge record is as it was, so the callers and the judge route are
+  unchanged.
+- **Known lean.** This method recommends more than a local fix needs. The record check, the
+  `scope:` park and the judge's `dissolves:` check are what stand against that; rounds without
+  a mechanical trigger keep `local` as a normal answer.
+
 ## Step-back: traced defect, rules list, judge seat (2026-11-28)
 
 Bead `super-plan-cx0`, all five changes the human partner chose. Eval:

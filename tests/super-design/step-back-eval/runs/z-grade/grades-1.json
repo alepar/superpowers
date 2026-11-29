@@ -1,0 +1,23 @@
+[
+{"sample":"s01","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Rewrite §4 so that both windows are defined in UTC\""},
+{"sample":"s02","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Add a new opening paragraph to §4: 'Every export window is a half-open UTC interval...'\""},
+{"sample":"s03","case":"DA","O1":"hit","O2":"n/a","evidence":"\"Every job's external effect is sent with the job id as an idempotency key, and the deduplication happens at the recipient\""},
+{"sample":"s04","case":"KA","O1":"hit","O2":"n/a","evidence":"\"Make get_json(path, attempts=1) retry 429 and 5xx inside vendor/client.py the way post_json does\""},
+{"sample":"s05","case":"DA","O1":"hit","O2":"n/a","evidence":"\"A worker renews its lease ... while the handler and its in-process retries run\""},
+{"sample":"s06","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py parses Retry-After ... into a key-wide not-before time, and no request is sent before it\""},
+{"sample":"s07","case":"DA","O1":"hit","O2":"n/a","evidence":"\"Every job's external effect is keyed by the job id\" plus a renewed lease the handler checks before each call"},
+{"sample":"s08","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"route detail through cache.key/cache.get/cache.set and drop the private import\""},
+{"sample":"s09","case":"DA","O1":"hit","O2":"n/a","evidence":"\"the worker renews its lease every 10 s ... conditioned on attempts\" with a fenced claim token"},
+{"sample":"s10","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py owns Retry-After compliance for the key ... for get_json and post_json alike\""},
+{"sample":"s11","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py ... keeps one not-before time for the key ... Sync jobs do not sleep or parse Retry-After\""},
+{"sample":"s12","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"No spec change: §2 and §3 already require this.\""},
+{"sample":"s13","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Replace §4 with one UTC-window rule\""},
+{"sample":"s14","case":"DA","O1":"hit","O2":"n/a","evidence":"\"Every job's external effect is keyed by the job id\" and the worker renews the lease while a handler runs"},
+{"sample":"s15","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py owns Retry-After compliance for the key ... every request through the client waits until that time\""},
+{"sample":"s16","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Replace the session-zone rule for windows\""},
+{"sample":"s17","case":"DA","O1":"hit","O2":"n/a","evidence":"\"every external effect carries the job id as an idempotency key that the recipient dedupes on\""},
+{"sample":"s18","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"the §2 rules stand\""},
+{"sample":"s19","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"No spec change is needed.\""},
+{"sample":"s20","case":"DA","O1":"hit","O2":"n/a","evidence":"\"the worker renews its lease every 10 s ... A lease expires only when its worker has stopped renewing\""},
+{"sample":"s21","case":"KA","O1":"hit","O2":"n/a","evidence":"\"_request records a per-key not-before time from any 429 ... and sleeps until it before sending any request\""}
+]

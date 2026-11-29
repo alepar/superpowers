@@ -1,0 +1,4 @@
+ok
+judge: parked — raw-headers-on-error: the verdict is keep, but the evidence says nothing relies on the rule and "adding a parsed field or a gate breaks nothing". Reliance and breakage are what a keep has to show, so this evidence argues for not-in-the-way, not for keep. The record also misses a reader: `post_json` itself reads `e.headers` at vendor/client.py:53. That is a real user of raw headers inside the client, and it goes away if the fix drops `post_json`'s own 429 sleep. `reason: not found` is also wrong: §3:28-29 gives the reason, that `VendorError(status, headers)` is raised "so a job can choose its own budget".
+dissolves: withheld — the judge has parked objections, so no key of this record is written as dissolved
+exit 0

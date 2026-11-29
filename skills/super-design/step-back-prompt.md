@@ -3,10 +3,11 @@
 Use this template for the step-back pass of a roast fix loop: after a roast round's report is read
 and before any fix work for that round starts. It asks one question: would a higher-level
 correction of the design or approach dissolve findings that local fixes keep failing to close?
-On a round where the ledger names a mechanical trigger, it answers by tracing the finding or
-cluster behind the trigger down to the design rules it passes through and giving each rule a
-keep, narrow or replace verdict on evidence, so that "no redesign" is argued rule by rule, the
-same as a redesign. The top model tier (opus; fable where available), in a fresh context, and
+On a round where the ledger names a mechanical trigger, it answers design-first: it describes the
+design in which the finding or cluster behind the trigger could not occur, lists the design rules
+that stand between the current design and that one, and keeps a rule only on evidence of what
+relies on it. The burden of proof is on keeping the current design, so "no redesign" has to name
+the rule that blocks every larger step. The top model tier (opus; fable where available), in a fresh context, and
 not the agent that authors the fixes, so the review is not anchored on its own fixes. In trials
 the model tier changed the outcome more than any wording.
 
@@ -118,35 +119,52 @@ Task tool (general-purpose), model: opus:
 
     ## The traced defect (when the ledger names a mechanical trigger, and for any redesign)
 
+    Local fixes have already been tried here, so start from the design, not from the next fix.
+
     Pick the one finding, or the one cluster, behind the trigger: the ledger's trigger evidence
-    names the keys it counted. Trace why the system behaves this way, one cause per step, each
-    with its location; stay on the system, not on why nobody caught it, and follow the chain
-    through every component it touches, including one a report treats as correct. Stop at the
-    design rules it passes through: deliberate choices stated in the spec, a bead, a comment or
-    a test, or evident from the structure. There is usually more than one.
+    names the keys it counted. First write `target:`, the simplest design in which this finding,
+    and the earlier findings of its kind, could not occur, and what that design gives up. Leave
+    the cost of getting there aside for this step.
 
-    For each rule, find where it is stated and why it was made. Then go and collect evidence;
-    this is what changes verdicts, and reasoning about a rule without new information mostly
-    confirms the first idea. Ask how the code (or the spec) handles the same situation
-    elsewhere: a sibling path that already applies a different rule is the strongest evidence
-    there is. Ask what relies on the rule, and whether its reason fits this case or was made for
-    another. A line that restates the rule is not evidence, "this cannot happen" needs a source,
-    and a rule whose reason you cannot find is not yet one to remove or to defend: say so.
+    Then trace why the system behaves this way, one cause per step, each with its location; stay
+    on the system, not on why nobody caught it, and follow the chain through every component it
+    touches, including one a report treats as correct. Stop at the design rules that stand
+    between the current design and the target: deliberate choices stated in the spec, a bead, a
+    comment or a test, or evident from the structure. There is usually more than one.
 
-    Give each rule a verdict: keep, narrow (keep it for the case it was made for and change it
-    for this one), or replace. Keep is a normal verdict and needs evidence as much as the
-    others. The fix follows from the verdicts; when more than one rule could change, change the
-    one fewer things rely on. The decision follows too: `redesign` when the rule the fix changes
-    is a design decision of the spec or the task tree, `local` when every rule keeps or the
-    change stays inside one implementation. A judge seat reads your rules list with the code
-    open and objects to a verdict whose evidence is a restatement, whose sibling search does not
-    say where it looked, or whose "cannot happen" has no source. An objection to the rule your
-    fix changes, or to a `dissolves:` key, sends the record back to you; others are parked for a
-    human.
+    For each rule, find where it is stated and why it was made, then go and collect evidence of
+    who relies on it and what would break without it. The burden of proof is on keeping the
+    current design, not on changing it: a rule you cannot show reliance for is not an obstacle.
+    Ask how the code (or the spec) handles the same situation elsewhere: a sibling path that
+    already applies a different rule is the strongest evidence there is. Count the earlier
+    fixes that already made an exception to the rule; a rule on its third exception is evidence
+    for replacing it. A line that restates the rule is not evidence, whether it is a comment, a
+    test name or a design note, and "this cannot happen" needs a source.
+
+    Give each rule a verdict. `keep` says the rule is a real obstacle and its evidence shows
+    what would break; what relies on a rule is the cost of changing it, and is a reason to keep
+    it only when you can name what breaks. `narrow` keeps it for the case it was made for and
+    changes it for this one. `replace` says its reason does not hold here or a sibling already
+    does better.
+
+    The fix is the largest step toward the target that closes the traced findings, in the
+    component the spec's own principles assign it to. A local fix is the right answer only when
+    you can name the kept rule that blocks every larger step, or when the target is the current
+    design; say which in `fix:`. Before you file it, run the traced findings against the fix:
+    do they close, and what fails next once they have? The decision follows: `redesign` when
+    the rule the fix changes is a design decision of the spec or the task tree, `local` when
+    every rule keeps or the change stays inside one implementation. A change that touches the
+    root goal or non-goals is still yours to recommend; `scope: outside` is how you say it, and
+    the caller parks it for a human. A judge seat reads your rules list with the code open and
+    objects to a verdict whose evidence is a restatement, whose sibling search does not say
+    where it looked, or whose "cannot happen" has no source. An objection to the rule your fix
+    changes, or to a `dissolves:` key, sends the record back to you; others are parked for a
+    human. An objection asks for evidence: answer it with evidence, and keep the fix unless the
+    evidence changes it.
 
     Without a mechanical trigger, a `local` decision may leave the traced defect out: use it when
-    one finding or cluster needs its owning rule judged, and leave it out for findings that are
-    independent. If you cannot trace (the artifact, a branch or a file the chain needs cannot be
+    one finding or cluster points at a design decision, and leave it out for findings that are
+    independent. On such a round `local` is a normal answer. If you cannot trace (the artifact, a branch or a file the chain needs cannot be
     read), write `traced: cannot-trace — <what>` and leave the rest of the traced fields out; the
     caller parks it for a human.
 

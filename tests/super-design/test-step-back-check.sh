@@ -139,8 +139,11 @@ run bash "$SBC" --step-back "$SF/rules-local-keep.md" "${R[@]}"
 assert_eq "$code:$out" "0:ok" "a local record with every rule kept and changes-rule: none is ok"
 run bash "$SBC" --step-back "$SF/rules-redesign.md" "${R[@]}"
 assert_eq "$code:$out" "0:ok" "a redesign tracing a cluster and changing its replace rule is ok"
+run bash "$SBC" --step-back "$SF/rules-no-target.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: target: missing" "a rules list without its target: design is rejected"
 run bash "$SBC" --step-back "$SF/local-trigger-dispute.md" "${R[@]}"
 assert_eq "$code:$out" "3:reject: traced: missing
+reject: target: missing
 reject: chain: missing or empty
 reject: rules: missing or empty
 reject: fix: missing

@@ -4,6 +4,7 @@ triggers: no-progress
 pattern: none
 clusters: none
 trigger-dispute: every rule on the traced chain keeps; see rules:
+target: refresh happens in one place ahead of every handler; gives up per-handler retry policy
 chain:
 - the handler reads the token after expiry @ auth/token-refresh.ts:88
 - handlers refresh their own token @ spec §4.3

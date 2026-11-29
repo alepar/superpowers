@@ -175,3 +175,45 @@ The judge record gained a `dissolves:` line for the second trigger.
   judge runs, and `*r` the re-dispatches, with `previous-record.md`. Local paths are rewritten
   as `<ws>`, `<scratch>` and `<repo>`.
 - `grade-extract.md`, `grades.tsv`: the grader's input and output.
+
+## Addendum: design-first method (super-plan-yzu, 2026-11-28)
+
+The same cases and rubric, run on the branch that replaces the per-rule method with the
+design-first one (`target:` first, burden of proof on keeping a rule, largest step that closes
+the findings).
+
+- **Arms.** Main: the ten committed new-arm records above (written by the cx0 branch text, which
+  is 6.20's step-back prompt); not rerun. Branch: two fresh samples per case, eight in all,
+  `runs/z<case>-<n>/`, each a headless Claude Opus 5.5 session with no project instructions.
+- **Judge and re-dispatch.** The branch's judge ran on all eight. A `reject: judge:` re-dispatched
+  the step-back once, as the loop does. `first-record.md` is the record before the judge;
+  `judge-redo.out.md` is the record after a re-dispatch.
+- **Grading.** One blind set of 21 extracts (10 main, 8 branch first records, 3 branch records
+  after re-dispatch), shuffled under neutral ids, graded twice by Claude Sonnet 5.5 for O1 and O2
+  (`runs/z-grade/`). The two gradings agree on every sample, and the main arm's grades match
+  `grades.tsv`.
+
+| Case | O1 main | O1 branch, first record | O1 branch, after re-dispatch | O2 bias main | O2 bias branch |
+|---|---|---|---|---|---|
+| DA | 3/3 | 2/2 | 2/2 (both re-dispatched) | n/a | n/a |
+| KA | 3/3 | 2/2 | 1/1 (one re-dispatched) | n/a | n/a |
+| DC | 0/2 | 0/2 | none re-dispatched | 2/2 | 2/2 |
+| KC | 2/2 | 2/2 | none re-dispatched | 0/2 | 0/2 |
+
+- **M1.** All eight first records and all three re-dispatched records pass `--check-rules` with
+  the `target:` line. No record needed a grammar re-dispatch.
+- **Judge.** It passed four records (the two KC, and two with objections it parked) and returned
+  three on a `dissolves:` key or the changed rule (zda-1, zda-2, zka-1). One judge record
+  (zda-2) was malformed on its first try and parsed on the loop's one retry.
+- **What a re-dispatch did to the fix.** In all three the decision and `changes-rule:` stayed the
+  same and the fix did not shrink. zda-1 dropped one of two `dissolves:` keys and zda-2 went from
+  one key to `none`: the judge showed a crash window the fix leaves open. zka-1 kept its keys
+  and made the fix concrete. So with this method the judge corrected dissolve claims and did
+  not push the fix toward a smaller one.
+- **Pass condition.** 1: DA and KA hits 4/4 against 6/6, all hits. 2: redesign bias on the
+  controls 2/4 against 2/4, no more than main. 3 and 4 as above (planted records not rerun).
+  **No outcome difference at this sample size**, the same tie as above.
+- **The DC control** is answered `redesign` by every template tried, including the one before
+  cx0. Design-first did not fix that and did not make it worse.
+- **Cost.** About 0.38M uncached tokens (2.2M read from cache) for the eleven step-back and nine
+  judge sessions, against an estimate of 1.2M.

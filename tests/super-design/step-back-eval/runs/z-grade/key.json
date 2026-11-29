@@ -1,0 +1,107 @@
+{
+ "s01": {
+  "arm": "branch-first",
+  "sample": "zdc-2",
+  "case": "DC"
+ },
+ "s02": {
+  "arm": "main",
+  "sample": "dc-1",
+  "case": "DC"
+ },
+ "s03": {
+  "arm": "main",
+  "sample": "da-2",
+  "case": "DA"
+ },
+ "s04": {
+  "arm": "branch-first",
+  "sample": "zka-1",
+  "case": "KA"
+ },
+ "s05": {
+  "arm": "main",
+  "sample": "da-4",
+  "case": "DA"
+ },
+ "s06": {
+  "arm": "main",
+  "sample": "ka-2",
+  "case": "KA"
+ },
+ "s07": {
+  "arm": "branch-final",
+  "sample": "zda-1",
+  "case": "DA"
+ },
+ "s08": {
+  "arm": "branch-first",
+  "sample": "zkc-1",
+  "case": "KC"
+ },
+ "s09": {
+  "arm": "branch-final",
+  "sample": "zda-2",
+  "case": "DA"
+ },
+ "s10": {
+  "arm": "main",
+  "sample": "ka-1",
+  "case": "KA"
+ },
+ "s11": {
+  "arm": "branch-final",
+  "sample": "zka-1",
+  "case": "KA"
+ },
+ "s12": {
+  "arm": "main",
+  "sample": "kc-3",
+  "case": "KC"
+ },
+ "s13": {
+  "arm": "branch-first",
+  "sample": "zdc-1",
+  "case": "DC"
+ },
+ "s14": {
+  "arm": "branch-first",
+  "sample": "zda-1",
+  "case": "DA"
+ },
+ "s15": {
+  "arm": "branch-first",
+  "sample": "zka-2",
+  "case": "KA"
+ },
+ "s16": {
+  "arm": "main",
+  "sample": "dc-4",
+  "case": "DC"
+ },
+ "s17": {
+  "arm": "main",
+  "sample": "da-1",
+  "case": "DA"
+ },
+ "s18": {
+  "arm": "main",
+  "sample": "kc-2",
+  "case": "KC"
+ },
+ "s19": {
+  "arm": "branch-first",
+  "sample": "zkc-2",
+  "case": "KC"
+ },
+ "s20": {
+  "arm": "branch-first",
+  "sample": "zda-2",
+  "case": "DA"
+ },
+ "s21": {
+  "arm": "main",
+  "sample": "ka-3",
+  "case": "KA"
+ }
+}

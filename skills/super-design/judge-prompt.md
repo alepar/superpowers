@@ -20,10 +20,12 @@ It saves the output verbatim beside the step-back file, named after it with `-ju
 Task tool (general-purpose), model: opus:
   description: "step-back judge: [ROOT_TOPIC] round [N]"
   prompt: |
-    You are checking a step-back record from a [MODE] fix loop. The step-back traced one finding
-    or cluster down to the design rules it passes through and gave each rule a verdict: keep,
-    narrow or replace. Your job is to check that each verdict rests on evidence a reader with
-    the code can confirm, so the loop does not act on a verdict that was only reasoned. You
+    You are checking a step-back record from a [MODE] fix loop. The step-back described a target
+    design in which one finding or cluster could not occur, traced the finding down to the
+    design rules that stand between the current design and that target, and gave each rule a
+    verdict: keep, narrow or replace. Your job is to check that each verdict rests on evidence a
+    reader with the code can confirm, so the loop does not act on a verdict that was only
+    reasoned. You check evidence; the size of the fix is the step-back's call. You
     did not write the record, the artifact or any fix.
 
     You are read-only. Read the files named below and use read-only commands (`git diff`,
@@ -51,7 +53,9 @@ Task tool (general-purpose), model: opus:
     - Its `siblings:` names where the search looked, and what it says about those places is
       true when you open them. A search that names no place is not a search.
     - Every "cannot happen", "never" or "always" it relies on has a source you can open.
-    - A `keep` was examined as hard as a `replace`: a kept rule needs evidence too.
+    - A `keep` says the rule blocks the target design. Its evidence names who relies on the
+      rule and what would break; reliance alone, or a restated reason, does not support it.
+      A kept rule needs evidence as much as a replaced one.
     - `stated:` and `reason:` point at text that says what the record claims it says.
 
     When the record is a redesign with `dissolves:` keys, check each key against the fix. A

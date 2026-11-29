@@ -1,0 +1,4 @@
+ok
+judge: parked — daily-name-plain-date: the "none found" evidence rests only on §1's sentence about timestamp validation. It never opens the loader's own spec, `docs/warehouse-loader.md`, which §1 cites (spec.md:15) and which is not in the readable tree. It also never shows that the loader accepts a daily name ending in `Z`. "A form the bucket already holds" is true only of hourly names. The non-goal "Changing the warehouse loader" (spec.md:11) means a loader that matches `entries-daily-<YYYYMMDD>.csv` would break. The siblings line looks only at §5's hourly name, not at who reads daily names.
+dissolves: withheld — the judge has parked objections, so no key of this record is written as dissolved
+exit 0

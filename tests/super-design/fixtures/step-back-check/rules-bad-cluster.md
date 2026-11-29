@@ -5,6 +5,7 @@ pattern: none
 clusters:
 - refresh: r2 [Blocking] auth/token-refresh.ts:88, r2 [Should-fix] auth/session.ts:12, 14 | rule: refresh in one middleware
 traced: cluster other — both members re-confirm the r1 no-progress key
+target: refresh happens in one place ahead of every handler; gives up per-handler retry policy
 chain:
 - two handlers read the token after expiry @ auth/token-refresh.ts:88 | auth/session.ts:12
 - handlers refresh their own token @ spec §4.3

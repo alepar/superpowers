@@ -1,0 +1,4 @@
+ok
+judge: parked — daily-name-no-zone: the evidence says the warehouse loader "constrains timestamps inside the file, not file names". §1 (spec.md:15-17) only says the loader reads files from `exports/` and rejects files on their timestamps. It says nothing about which names the loader accepts. The loader's own contract, `docs/warehouse-loader.md`, is not in this tree, so no source shows that renaming daily files is safe. The non-goal "Changing the warehouse loader" (spec.md:11) means a loader that matches `entries-daily-<YYYYMMDD>.csv` would break and could not be fixed. The hourly `…Z.csv` name (spec.md:48) shows only that the loader accepts that one pattern, not that it ignores names. The missing evidence is the loader's file-name contract.
+dissolves: withheld — the judge has parked objections, so no key of this record is written as dissolved
+exit 0

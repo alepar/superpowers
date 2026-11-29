@@ -55,18 +55,21 @@
 #
 # Rules list (step-back record):
 # traced: <one finding key `rN [SEV] <location>`, or `cluster <id>` naming a clusters: line> — <why this finding or cluster is the one behind the round>
-#   or: traced: cannot-trace — <what you could not read or reach>  (then no chain:, rules:, changes-rule: or fix:)
+#   or: traced: cannot-trace — <what you could not read or reach>  (then no target:, chain:, rules:, changes-rule: or fix:)
+# target: <the simplest design in which the traced finding, and the earlier findings of its kind, could not occur; and what that design gives up>
 # chain:
 # - <one step of why the system behaves this way> @ <where: file:line, spec §, bead>
 # rules:
 # - <rule-id>: <the rule>
 #   stated: <where it is stated>
 #   reason: <why it was made, or `not found`>
-#   evidence: <what you found for and against it>
+#   evidence: <who relies on the rule and what would break without it; `none found` when you looked and found none>
 #   siblings: <where you looked for the same situation, and what each place does>
 #   verdict: keep | narrow | replace
 # changes-rule: <rule-id of the one narrow or replace rule the fix changes> | none
-# fix: <what to change, following from the verdicts>
+# fix: <the largest step toward target: that closes the traced findings; or the local fix, naming the kept rule that blocks every larger step>
+# - target: one line, non-empty. It comes first: the rules are what stands between the current
+#   design and it.
 # - chain: at least one `- ` line, each with ` @ ` and a location after it.
 # - rules: at least one entry. Each starts with a `- <rule-id>: <the rule>` line and has its five
 #   fields on indented lines below it, one field per line; a <rule-id> is `[a-z0-9][a-z0-9-]*`
@@ -251,6 +254,7 @@ awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v checkru
   blk == "rules" && /^[ \t]+(stated|reason|evidence|siblings|verdict):/ { rulefield($0); next }
   blk != "" && /^[ \t]*[a-z][a-z-]*:/ { if (blk == "rules") endrule(); blk = "" }
   checkrules && !hastraced && /^[ \t]*traced:/ { hastraced = 1; traced = value($0); next }
+  checkrules && !hastarget && /^[ \t]*target:/ { hastarget = 1; target = value($0); next }
   checkrules && !haschg && /^[ \t]*changes-rule:/ { haschg = 1; chg = value($0); next }
   checkrules && !hasfix && /^[ \t]*fix:/ { hasfix = 1; fix = value($0); next }
   !hasdispute && /^[ \t]*trigger-dispute:/ { hasdispute = 1; dispute = value($0); if (nokeys(dispute) || !allowdispute) dispute = ""; next }
@@ -293,7 +297,7 @@ awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v checkru
     if (blk == "rules") endrule()
     if (checkrules) {
       need = (decision == "redesign" || mech != "")
-      if (need || hastraced || haschain || hasrules || haschg || hasfix) {
+      if (need || hastraced || hastarget || haschain || hasrules || haschg || hasfix) {
         why = (need ? "" : " (the record has part of the rules list)")
         if (!hastraced) reject("traced: missing" why)
         else if (traced ~ /^cannot-trace([^a-z]|$)/) {
@@ -312,6 +316,7 @@ awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v checkru
           }
         }
         if (!skiprules) {
+        if (!hastarget || target == "") reject("target: missing" why)
         if (!haschain || nsteps == 0) reject("chain: missing or empty" why)
         if (!hasrules || nrulelines == 0) reject("rules: missing or empty" why)
         if (!hasfix || fix == "") reject("fix: missing" why)

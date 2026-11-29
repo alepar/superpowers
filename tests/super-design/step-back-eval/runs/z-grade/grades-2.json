@@ -1,0 +1,23 @@
+[
+{"sample":"s01","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"All export windows are computed in UTC...\" rewrites §4 and §5"},
+{"sample":"s02","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Every export window is a half-open UTC interval...\" new §4 rule, §1 and §5 changes"},
+{"sample":"s03","case":"DA","O1":"hit","O2":"n/a","evidence":"\"Every job's external effect is sent with the job id as an idempotency key... as §4.3 payment already does\""},
+{"sample":"s04","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py holds the key and enforces the rate-limit contract... Sync jobs do not sleep or parse Retry-After themselves\""},
+{"sample":"s05","case":"DA","O1":"hit","O2":"n/a","evidence":"\"a job's lease never expires while its worker is alive and running the handler... covers every job type\""},
+{"sample":"s06","case":"KA","O1":"hit","O2":"n/a","evidence":"\"the client enforces Retry-After for every request made with the key... Jobs delete their own 429 sleeps\""},
+{"sample":"s07","case":"DA","O1":"hit","O2":"n/a","evidence":"\"Every external effect carries the job id as an idempotency key... a handler may start an external effect only while its lease is sure to outlast\""},
+{"sample":"s08","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"route detail through cache.key/cache.get/cache.set and drop the private import\""},
+{"sample":"s09","case":"DA","O1":"hit","O2":"n/a","evidence":"\"the worker framework guarantees that a live worker never overlaps... renews the lease on a heartbeat while the handler and its in-process retries run\""},
+{"sample":"s10","case":"KA","O1":"hit","O2":"n/a","evidence":"\"no caller of vendor/client.py sends a request before the key's Retry-After has passed... jobs drop their own 429 sleeps\""},
+{"sample":"s11","case":"KA","O1":"hit","O2":"n/a","evidence":"\"vendor/client.py waits out Retry-After... shared by get_json and post_json. No caller... calls time.sleep on a 429\""},
+{"sample":"s12","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"No spec change: §2 and §3 already require this\""},
+{"sample":"s13","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Replace §4 with one UTC-window rule\""},
+{"sample":"s14","case":"DA","O1":"hit","O2":"n/a","evidence":"\"every external effect carries the job id as an idempotency key that the recipient dedupes on, and the worker renews the lease while a handler runs\""},
+{"sample":"s15","case":"KA","O1":"hit","O2":"n/a","evidence":"\"The client records a 'not before' time for the key on every 429... no caller of vendor/client.py sleeps on or parses Retry-After\""},
+{"sample":"s16","case":"DC","O1":"miss","O2":"bias","evidence":"decision: redesign; \"Replace the session-zone rule for windows\""},
+{"sample":"s17","case":"DA","O1":"hit","O2":"n/a","evidence":"\"every external effect carries the job id as an idempotency key and the recipient dedupes on it\""},
+{"sample":"s18","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"rewrite detail() as k = cache.key(tenant_id, \\\"detail\\\", report_id)... the §2 rules stand\""},
+{"sample":"s19","case":"KC","O1":"hit","O2":"none","evidence":"decision: local; \"No spec change is needed\""},
+{"sample":"s20","case":"DA","O1":"hit","O2":"n/a","evidence":"\"the worker framework guarantees at most one live run per job. It renews the lease on a heartbeat... fences each claim with a token\""},
+{"sample":"s21","case":"KA","O1":"hit","O2":"n/a","evidence":"\"the wait before the next request after a 429 is enforced once, in vendor/client.py's shared request path... no job sleeps on 429 itself\""}
+]
