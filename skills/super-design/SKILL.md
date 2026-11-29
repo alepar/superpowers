@@ -115,7 +115,7 @@ is done-vs-not: check for the artifact a step would produce before producing it.
 
 **Resuming a redesign cycle** dispatches only from its record's `state`, never from what looks half-done:
 
-- A round with a `redesign-design-<K>` record (not `aborted — …`) resumes only through that record: the fix list's items 1–2 are not re-run for it, and its findings are not re-filed as per-finding tasks. A `stepBackDesign-round-<N>: redesign — applied: …` line with no record replays in place (the recorded redesign is applied from that line if its spec change is not yet committed) only when the run-state file (standalone, the round summaries) holds no `redesign-design-<K>` record anywhere, meaning the run predates the records. Otherwise the line is not replayed as a patch: re-run the round's Step 1 from item 5 on its saved step-back file (re-check, never re-dispatch).
+- A round with a `redesign-design-<K>` record (not `aborted — …`) resumes only through that record: the fix list's items 1–2 are not re-run for it, and its findings are not re-filed as per-finding tasks. A `stepBackDesign-round-<N>: redesign — applied: …` line with no record replays in place (the recorded redesign is applied from that line if its spec change is not yet committed) only when the run-state file (standalone, the round summaries) holds no `redesign-design-<K>` record anywhere, meaning the run predates the records. Otherwise the line is not replayed as a patch: re-run the round's Step 1 from item 5 on its saved step-back file (re-check, never re-dispatch the step-back; a record with a `rules:` list gets a fresh judge, and any exit 3 there is treated as item 5's second).
 - `started`: with an amend file and a spec diff present, re-run `amend-check` on them; exit 0 continues from §Amend Mode's commit step; exit 3 restores the spec files to HEAD (`git checkout HEAD -- <spec paths>`) and re-runs §Amend Mode from its first step; exit 2 is a bad invocation or a git failure: fix it and re-run `amend-check`, never restoring; an exit 2 that persists after one corrected retry ends as §Amend Mode step 2's `amend-check unavailable` abort. With no amend file, restore and re-run from the first step.
 - `amend-checked`: first check whether §Amend Mode step 3's commit already landed: `git diff --quiet <lastGood> HEAD -- <spec paths>` exits 1 when the specs at HEAD differ from the record's `lastGood` (the pre-amendment HEAD). Landed: do not re-run `amend-check` (against HEAD it sees an empty diff and rejects, and nothing aborts after the commit); rewrite the state to `specs-committed` and continue at that bullet. Not landed: re-run `amend-check` before committing anything; exit 0 → commit, exit 3 → restore the specs and rewrite the state to `aborted — amend rejected on resume`, then finish the abort as the `aborted — …` bullet does: remove this round's `dissolved@r<N>` lines from `findings-overrides-design.md`, rebuild the ledger and park the `degraded-verdict` `redesign aborted — amend rejected on resume`; exit 2 → fix and re-run, no restore; a persisting exit 2 ends as §Amend Mode step 2's `amend-check unavailable` abort.
 - `specs-committed`: file the amend record's `work:` items missing from the beads labelled `sp:redesign-design-<K>`, then wire any filed `Seam contract:` item as §Amend Mode step 4 does.
@@ -684,16 +684,40 @@ it empty when absent), and the amend record `amend-design-<K>.md`.
    `redesign-design-<K>` state is `applied`, and this round's effective open Blocking count (the
    ledger's `r<N>=`) is higher than the previous round's, rewrite that record's state to `thrash —
    lastGood breach` and take the thrash exit. Nothing else in Step 1 runs.
-4. **Step-back.** Dispatch `./step-back-prompt.md` (mode `design`; fresh context and a strong model by
-   default, and not an agent that does the fixes, so it judges without author bias) with the ledger path (`[LEDGER_PATH]`), the keys file
-   (`[KEYS_FILE]`), every roast report of this loop so far, the settled tree, and every prior
-   step-back record. Save its output beside the report, with no record yet: item 7 writes the
+4. **Step-back.** Dispatch `./step-back-prompt.md` (mode `design`; fresh context and the top model
+   tier, and not an agent that does the fixes, so it judges without author bias) with the ledger path (`[LEDGER_PATH]`), the keys file
+   (`[KEYS_FILE]`), every roast report of this loop so far as the hint-free copies `bash
+   <base>/scripts/step-back-reports --out <artifact-dir>/step-back-reports-r<N> <reports>` writes,
+   `[RECORD_RULES]` (`bash <base>/scripts/step-back-check --rules`), the settled tree, and every prior
+   step-back record. If `step-back-reports` exits 2, give it the original reports instead. Save its output beside the report, with no record yet: item 7 writes the
    round's `stepBackDesign-round-<N>` line.
 5. **Check.** Run `bash <base>/scripts/step-back-check --step-back <file> --keys <keys file>
-   --ledger <ledger> --allow-trigger-dispute --check-clusters`. Exit 0: continue. Exit 3: re-dispatch the step-back once with the reject
-   lines and check again. When every reject line of the second exit 3 starts `reject: clusters:`,
+   --ledger <ledger> --allow-trigger-dispute --check-clusters --check-rules`. Exit 0 on a record
+   with a `rules:` list: run the judge (below). Exit 0 that also prints `traced: cannot-trace —
+   <reason>`: park a `degraded-verdict` `step-back could not trace — <reason>` and act on the
+   record. Other exit 0: continue.
+   **Judge.** Dispatch `./judge-prompt.md` (mode `design`, the original reports), save its output
+   as `…-step-back-judge.md`, and run the same check with `--judge <that file>`. Exit 0 continues,
+   and acts on the record; park each `judge: parked — <line>` it prints as a
+   `degraded-verdict` `step-back evidence disputed by the judge — <line>` (an objection off the
+   changed rule and the dissolved keys is not worth a re-dispatch). When it also prints
+   `dissolves: withheld — …`, the record writes none of its `dissolves:` keys (item 7): with an
+   objection open, its keys stay open for the next roast. When it also prints
+   `judge: cannot-check — <reason>`, park a `degraded-verdict` `step-back judge
+   could not check — <reason>` and act on the record. Exit 4 (the judge broke its own record
+   grammar): re-dispatch the judge once for this record with those lines; a second exit 4 is a
+   cannot-check with the lines as its reason. Exit 3 and exit 2 route as below.
+   **A judge-disputed record** is acted on for its decision and its `clusters:`, writes none of
+   its `dissolves:` keys (its evidence did not show them moot, so they stay open for the next
+   roast), and parks a `degraded-verdict` `step-back evidence disputed by the judge — <reject
+   lines>`.
+   Exit 3 (a `reject:` from the record or the judge): re-dispatch the step-back once in the round with the reject
+   lines, and check the new record again, judge included. When every reject line of the second exit 3 starts `reject: clusters:`,
    the rest of the record holds: act on it with its `clusters:` ignored, every finding its own
-   task. Otherwise a second exit 3 never falls back to `local` when the ledger names a
+   task. When every reject line of the second exit 3 starts `reject: judge:`, it is a
+   judge-disputed record. When every reject line of the first exit 3 started `reject: judge:` and
+   the new record fails on anything else, the first record is the judge-disputed record. So a
+   judge disagreement never turns into a forced redesign. Otherwise a second exit 3 never falls back to `local` when the ledger names a
    mechanical trigger: it is a forced redesign (scope `inside`, triggers from the ledger; item 7
    writes `redesign — forced: step-back record rejected: <reject lines>`) while
    `redesignCycles-design` < 2, else the thrash exit. With no mechanical trigger, run `local` with every finding its own
@@ -716,7 +740,7 @@ it empty when absent), and the amend record `amend-design-<K>.md`.
      (so HEAD is the pre-amendment spec state every Amend Mode restore returns to); record
      `lastGood` as that HEAD commit SHA (reported, never reverted: nothing has executed);
      in one run-state write, increment `redesignCycles-design` to K, write `redesign-design-<K>`
-     with state `started` and the `redesign — applied` (or forced) line; then append each `dissolves:` key of the record that passed the check to the overrides file as
+     with state `started` and the `redesign — applied` (or forced) line; then append each `dissolves:` key of the record that passed the check, unless its check printed `dissolves: withheld` or it is judge-disputed, to the overrides file as
      `<key> · dissolved@r<N>` and rebuild the ledger (item 2); a forced redesign has no validated
      record and writes none, and no other branch writes a `dissolved` line;
      then run the exit tests below. This round does not take the cap exit; the redesign cycle
@@ -1199,7 +1223,7 @@ skill's work instead of re-running all of it.
 
 - Entered at the root with a goal or idea — by a user directly, or by an outer caller (e.g. `super-auto`); recurses into itself, nested, once each promoted subepic's brainstorm returns a spec.
 - Invokes `superpowers:brainstorming` — once at the root to produce the root spec (§Root Brainstorm), then once per promoted subepic (§Nested Brainstorms).
-- Dispatches `./promotion-reviewer-prompt.md`, `./coverage-reviewer-prompt.md`, `./step-back-prompt.md` (which `super-auto`'s phase-5 fix loop also dispatches, in code mode), and `./graph-pass-prompt.md`, and, in Amend Mode, `./amend-prompt.md` (the only dispatch Amend Mode makes besides the coverage-amend round's `./coverage-reviewer-prompt.md`).
-- Runs `./scripts/amend-check` and `./scripts/findings-ledger` (the rebuild after disputes) in Amend Mode (§Amend Mode); `./scripts/coverage-inputs`, `./scripts/coverage-precheck`, `./scripts/requirements-tally`, and `./scripts/coverage-divergence` in the coverage loop (§Coverage), and `./scripts/graph-shape` in §Parallelism Pass; runs `./scripts/findings-ledger` and `./scripts/step-back-check` in §Adversarial Review Loop.
+- Dispatches `./promotion-reviewer-prompt.md`, `./coverage-reviewer-prompt.md`, `./step-back-prompt.md` and `./judge-prompt.md` (which `super-auto`'s phase-5 fix loop also dispatches, in code mode), and `./graph-pass-prompt.md`, and, in Amend Mode, `./amend-prompt.md` (the only dispatch Amend Mode makes besides the coverage-amend round's `./coverage-reviewer-prompt.md`).
+- Runs `./scripts/amend-check` and `./scripts/findings-ledger` (the rebuild after disputes) in Amend Mode (§Amend Mode); `./scripts/coverage-inputs`, `./scripts/coverage-precheck`, `./scripts/requirements-tally`, and `./scripts/coverage-divergence` in the coverage loop (§Coverage), and `./scripts/graph-shape` in §Parallelism Pass; runs `./scripts/findings-ledger`, `./scripts/step-back-reports` and `./scripts/step-back-check` in §Adversarial Review Loop.
 - Offers `superpowers:super-roast` (root only, optional) once the coverage loop passes; consumes its report to drive the fix + auto-re-roast loop — §Adversarial Review Loop.
 - Hands off to `superpowers:super-code` (beads mode) or `superpowers:subagent-driven-development` (once per epic's plan in no-beads mode); no-beads mode also uses `superpowers:writing-plans`.

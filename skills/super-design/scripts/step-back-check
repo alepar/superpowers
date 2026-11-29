@@ -3,11 +3,15 @@
 # phase 5 and super-design's Adversarial Review Loop) use it.
 #
 #   step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE]
-#                   [--allow-trigger-dispute] [--check-clusters]
+#                   [--allow-trigger-dispute] [--check-clusters] [--check-rules [--judge JUDGE_FILE]]
+#   step-back-check --rules
 #
-# The two flags turn on checks a caller has a route for: super-design's design loop passes both.
-# A caller that does not pass them keeps the earlier behaviour (a dispute is not accepted, and
-# clusters: is not validated), so a loop without a dispute park cannot skip a mandated redesign.
+# The flags turn on checks a caller has a route for: both roast fix loops pass all three, and
+# --judge once the judge seat has returned. A caller that does not pass them keeps the earlier
+# behaviour (a dispute is not accepted, clusters: and the rules list are not validated), so a loop
+# without a dispute park cannot skip a mandated redesign. --rules prints the rules-list and judge
+# grammar below, for the step-back and judge prompts; a change to either grammar goes here and
+# nowhere else.
 #
 # STEP_BACK_FILE: the step-back output, in step-back-prompt.md's fields. KEYS_FILE: the
 # pre-dissolution key set, every round's confirmed finding keys so far, one `[SEV] <location>` per
@@ -40,14 +44,66 @@
 #              (the grammar super-auto's scope-dispositions reads). Rejected: inline cluster content on
 #              the `clusters:` line, a cluster line without `| rule:` and a rule, a member without its
 #              `rN ` prefix, and a member key not in KEYS_FILE.
+#   rules:     with --check-rules: the traced-defect fields below. Required when --ledger names a
+#              mechanical trigger or the decision is `redesign`; checked whenever present.
+#   judge:     with --judge: the judge seat's record (grammar below) against this record's rules.
+#              A `return` on the changes-rule: rule or the dissolves: keys becomes
+#              `reject: judge: …`, so the record goes back to the step-back on the same route as
+#              any reject; a return on another rule prints `judge: parked — …` after `ok`. `cannot-check` prints
+#              `ok` and then `judge: cannot-check — <reason>` (exit 0). A judge record that breaks
+#              its own grammar prints `judge-malformed: <reason>` lines (exit 4).
+#
+# Rules list (step-back record):
+# traced: <one finding key `rN [SEV] <location>`, or `cluster <id>` naming a clusters: line> — <why this finding or cluster is the one behind the round>
+#   or: traced: cannot-trace — <what you could not read or reach>  (then no chain:, rules:, changes-rule: or fix:)
+# chain:
+# - <one step of why the system behaves this way> @ <where: file:line, spec §, bead>
+# rules:
+# - <rule-id>: <the rule>
+#   stated: <where it is stated>
+#   reason: <why it was made, or `not found`>
+#   evidence: <what you found for and against it>
+#   siblings: <where you looked for the same situation, and what each place does>
+#   verdict: keep | narrow | replace
+# changes-rule: <rule-id of the one narrow or replace rule the fix changes> | none
+# fix: <what to change, following from the verdicts>
+# - chain: at least one `- ` line, each with ` @ ` and a location after it.
+# - rules: at least one entry. Each starts with a `- <rule-id>: <the rule>` line and has its five
+#   fields on indented lines below it, one field per line; a <rule-id> is `[a-z0-9][a-z0-9-]*`
+#   and unique; every field is non-empty. Any other field line ends the list.
+# - changes-rule: names a rule whose verdict is narrow or replace, and is required to when any
+#   rule has one; it is `none` only when every verdict is keep. A redesign is never `none`.
+# - traced: its key is in KEYS_FILE, or its cluster id names a clusters: line of this record.
+#
+# Judge record (judge seat):
+# judge: pass | return | cannot-check — <the precondition you could not check, cannot-check only>
+# - <rule-id>: ok [— <what you confirmed>] | return — <the evidence that is missing>
+# dissolves: ok [— <note>] | return — <the key, and why the fix does not make it moot>  (only when the record lists dissolves: keys)
+# differs: same | narrower | different | none — <how the record's fix compares with the roast's suggested fix, and why; none when the traced findings carry no hint>
+# - pass and return: one line per rule of the record, no other ids, and the dissolves: line
+#   when the record lists keys. pass has no return line; return has at least one. differs: is
+#   required.
+# - Which returns go back: a return on the record's changes-rule: rule or on its dissolves: keys
+#   becomes `reject: judge: …` (exit 3; the step-back is re-dispatched with every objection). A
+#   return on any other rule prints `judge: parked — <rule-id>: <missing>` after `ok` (exit 0):
+#   the caller parks it and acts on the rest of the record. When any objection is parked and the
+#   record lists dissolves: keys, the check also prints `dissolves: withheld — …`: the caller
+#   writes none of those keys as dissolved, so they stay open for the next roast.
+# - cannot-check: no rule lines needed; the reason is required.
 #
 # Prints `ok`, or one `reject: <reason>` line per problem. Pure bash and awk: needs no jq, so it
 # never prints JQ_UNAVAILABLE.
-# Exit 0 ok, 3 rejected, 2 bad input (including an unreadable ledger or one without a triggers: line).
+# Exit 0 ok, 3 rejected, 4 judge record malformed (no record reject), 2 bad input (including an
+# unreadable ledger or one without a triggers: line, and --judge on a record without rules:).
 set -euo pipefail
 
-usage() { echo "usage: step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE] [--allow-trigger-dispute] [--check-clusters]" >&2; exit 2; }
-stepback='' keys='' ledger='' allowdispute=0 checkclusters=0
+usage() { echo "usage: step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE] [--allow-trigger-dispute] [--check-clusters] [--check-rules [--judge JUDGE_FILE]] | --rules" >&2; exit 2; }
+if [ "${1:-}" = --rules ]; then
+  [ $# -eq 1 ] || usage
+  sed -n '/^# Rules list (step-back record):/,/^# Prints `ok`/{/^# Prints `ok`/d;s/^# \{0,1\}//;p;}' "$0"
+  exit 0
+fi
+stepback='' keys='' ledger='' allowdispute=0 checkclusters=0 checkrules=0 judge=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --step-back) [ $# -ge 2 ] || usage; stepback=$2; shift 2 ;;
@@ -55,12 +111,19 @@ while [ $# -gt 0 ]; do
     --ledger) [ $# -ge 2 ] || usage; ledger=$2; shift 2 ;;
     --allow-trigger-dispute) allowdispute=1; shift ;;
     --check-clusters) checkclusters=1; shift ;;
+    --check-rules) checkrules=1; shift ;;
+    --judge) [ $# -ge 2 ] || usage; judge=$2; shift 2 ;;
     *) usage ;;
   esac
 done
 [ -n "$stepback" ] && [ -n "$keys" ] || usage
 [ -f "$stepback" ] || { echo "step-back file not found: $stepback" >&2; exit 2; }
 [ -f "$keys" ] || { echo "keys file not found: $keys" >&2; exit 2; }
+if [ -n "$judge" ]; then
+  [ "$checkrules" = 1 ] || usage
+  [ -f "$judge" ] || { echo "judge file not found: $judge" >&2; exit 2; }
+  awk '/^[ \t]*rules:/ { f = 1; exit } END { exit !f }' "$stepback" || { echo "--judge on a record without rules: $stepback" >&2; exit 2; }
+fi
 ledgertriggers=''
 if [ -n "$ledger" ]; then
   [ -f "$ledger" ] || { echo "ledger file not found: $ledger" >&2; exit 2; }
@@ -68,8 +131,8 @@ if [ -n "$ledger" ]; then
     { echo "ledger has no triggers: line: $ledger" >&2; exit 2; }
 fi
 
-awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$ledgertriggers" '
-  BEGIN { SEMANTIC = " shared-cause defect-type " }
+awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v checkrules="$checkrules" -v jfile="$judge" -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$ledgertriggers" '
+  BEGIN { SEMANTIC = " shared-cause defect-type "; split("stated reason evidence siblings verdict", RF, " "); DASH = " \342\200\224 " }
   function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
   function value(s) { sub(/^[ \t]*[a-z][a-z-]*:/, "", s); return trim(s) }
   function reject(r) { rejects[++nr] = "reject: " r }
@@ -125,11 +188,71 @@ awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v haveled
       if (s == "") break
     }
   }
+  # A chain step: `<step> @ <location>`, both parts non-empty.
+  function checkstep(l,   p) {
+    sub(/^[ \t]*- /, "", l); l = trim(l); nsteps++
+    p = index(l, " @ ")
+    if (!p || trim(substr(l, 1, p - 1)) == "" || trim(substr(l, p + 3)) == "") reject("chain: step without ` @ <location>`: " l)
+  }
+  # A rules entry: `- <rule-id>: <the rule>`, then one indented `<field>: <value>` line per field.
+  function startrule(l,   id) {
+    endrule()
+    sub(/^[ \t]*- /, "", l); l = trim(l); nrulelines++
+    if (!match(l, /^[a-z0-9][a-z0-9-]*:/)) { reject("rules: not `- <rule-id>: <the rule>`: " l); cur = ""; return }
+    id = substr(l, 1, RLENGTH - 1)
+    if (id in rverdict || id in seen) { reject("rules: duplicate rule-id \047" id "\047"); cur = ""; return }
+    seen[id] = 1; cur = id; split("", rf)
+    if (trim(substr(l, RLENGTH + 1)) == "") reject("rules: " id ": empty rule")
+  }
+  function rulefield(l,   k, v) {
+    if (cur == "") return
+    match(l, /^[ \t]+[a-z][a-z-]*:/); k = trim(substr(l, 1, RLENGTH - 1)); v = trim(substr(l, RLENGTH + 1))
+    if (k in rf) reject("rules: " cur ": " k ": given twice")
+    rf[k] = v
+  }
+  function endrule(   i, k) {
+    if (cur == "") return
+    for (i = 1; i <= 5; i++) { k = RF[i]; if (!(k in rf)) reject("rules: " cur ": missing `" k ":`"); else if (rf[k] == "") reject("rules: " cur ": empty " k) }
+    if (("verdict" in rf) && rf["verdict"] != "" && rf["verdict"] !~ /^(keep|narrow|replace)$/) reject("rules: " cur ": verdict \047" rf["verdict"] "\047 is not keep, narrow or replace")
+    rverdict[cur] = rf["verdict"]; rorder[++nrules] = cur; cur = ""
+  }
+  function jbad(r) { jbads[++njb] = "judge-malformed: " r }
   FILENAME == ARGV[1] { k = canon($0); if (k != "") known[k] = 1; next }
+  jfile != "" && FILENAME == jfile {
+    sub(/\r$/, "")
+    if (!hasj && /^[ \t]*judge:/) { hasj = 1; jv = value($0); next }
+    if (!hasdiff && /^[ \t]*differs:/) { hasdiff = 1; jdiff = value($0); next }
+    if (!hasjdis && /^[ \t]*dissolves:/) { hasjdis = 1; jdis = value($0); next }
+    if (/^[ \t]*- /) {
+      l = $0; sub(/^[ \t]*- /, "", l); l = trim(l)
+      if (!match(l, /^[a-z0-9][a-z0-9-]*:/)) { jbad("not `- <rule-id>: ok | return — <missing>`: " l); next }
+      id = substr(l, 1, RLENGTH - 1); r = trim(substr(l, RLENGTH + 1))
+      if (id in jres) { jbad("duplicate line for rule \047" id "\047"); next }
+      jorder[++nj] = id
+      if (r ~ /^ok([^a-z]|$)/) jres[id] = "ok"
+      else if (r ~ /^return([^a-z]|$)/) {
+        m = r; sub(/^return[ \t]*/, "", m); if (index(m, trim(DASH)) == 1) m = substr(m, length(trim(DASH)) + 1); m = trim(m)
+        jres[id] = "return"; jmiss[id] = m
+        if (m == "") jbad(id ": return without the missing evidence")
+      } else jbad(id ": \047" r "\047 is not ok [— <note>] or return — <missing>")
+    }
+    next
+  }
   { sub(/\r$/, "") }
+  /^[ \t]*clusters:/ { rawcl = 1 }
+  rawcl && /^[ \t]*- / { l = $0; sub(/^[ \t]*- /, "", l); p = index(l, ":"); if (p) clid[trim(substr(l, 1, p - 1))] = 1 }
+  rawcl && /^[ \t]*[a-z][a-z-]*:/ && !/^[ \t]*clusters:/ { rawcl = 0 }
   checkclusters && /^[ \t]*clusters:/ { incl = 1; if (!nokeys(value($0))) reject("clusters: put each cluster on its own `- ` line below clusters:"); next }
   incl && /^[ \t]*- / { checkcluster($0); next }
   incl && /^[ \t]*[a-z][a-z-]*:/ { incl = 0 }
+  checkrules && /^[ \t]*chain:/ { if (blk == "rules") endrule(); blk = "chain"; haschain = 1; if (value($0) != "") reject("chain: put each step on its own `- ` line below chain:"); next }
+  checkrules && /^[ \t]*rules:/ { if (blk == "rules") endrule(); blk = "rules"; hasrules = 1; if (value($0) != "") reject("rules: put each rule on its own `- ` line below rules:"); next }
+  blk != "" && /^[ \t]*- / { if (blk == "chain") checkstep($0); else startrule($0); next }
+  blk == "rules" && /^[ \t]+(stated|reason|evidence|siblings|verdict):/ { rulefield($0); next }
+  blk != "" && /^[ \t]*[a-z][a-z-]*:/ { if (blk == "rules") endrule(); blk = "" }
+  checkrules && !hastraced && /^[ \t]*traced:/ { hastraced = 1; traced = value($0); next }
+  checkrules && !haschg && /^[ \t]*changes-rule:/ { haschg = 1; chg = value($0); next }
+  checkrules && !hasfix && /^[ \t]*fix:/ { hasfix = 1; fix = value($0); next }
   !hasdispute && /^[ \t]*trigger-dispute:/ { hasdispute = 1; dispute = value($0); if (nokeys(dispute) || !allowdispute) dispute = ""; next }
   !hasdecision && /^[ \t]*decision:/ { hasdecision = 1; decision = value($0); next }
   !hastriggers && /^[ \t]*triggers:/ { hastriggers = 1; triggers = value($0); next }
@@ -167,8 +290,88 @@ awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v haveled
       if (!nokeys(dissolves)) reject("dissolves: only a redesign record may list keys (decision " decision ")")
       if (!nokeys(remains)) reject("remains: only a redesign record may list keys (decision " decision ")")
     }
-    if (nr == 0) { print "ok"; exit 0 }
-    for (i = 1; i <= nr; i++) print rejects[i]
-    exit 3
+    if (blk == "rules") endrule()
+    if (checkrules) {
+      need = (decision == "redesign" || mech != "")
+      if (need || hastraced || haschain || hasrules || haschg || hasfix) {
+        why = (need ? "" : " (the record has part of the rules list)")
+        if (!hastraced) reject("traced: missing" why)
+        else if (traced ~ /^cannot-trace([^a-z]|$)/) {
+          notrace = traced; sub(/^cannot-trace[ \t]*/, "", notrace); if (index(notrace, trim(DASH)) == 1) notrace = substr(notrace, length(trim(DASH)) + 1); notrace = trim(notrace)
+          if (notrace == "") reject("traced: cannot-trace without its reason")
+          if (hasrules || haschain) reject("traced: cannot-trace with a rules list")
+          skiprules = 1
+        }
+        else {
+          p = index(traced, DASH)
+          if (!p) reject("traced: not `<key or cluster <id>> — <why>`: " traced)
+          else {
+            t = trim(substr(traced, 1, p - 1))
+            if (t ~ /^cluster /) { t = trim(substr(t, 9)); if (!(t in clid)) reject("traced: no clusters: line has id \047" t "\047") }
+            else if (!(canon(t) in known)) reject("traced: unknown key \047" t "\047")
+          }
+        }
+        if (!skiprules) {
+        if (!haschain || nsteps == 0) reject("chain: missing or empty" why)
+        if (!hasrules || nrulelines == 0) reject("rules: missing or empty" why)
+        if (!hasfix || fix == "") reject("fix: missing" why)
+        anyc = 0; for (i = 1; i <= nrules; i++) if (rverdict[rorder[i]] ~ /^(narrow|replace)$/) anyc = 1
+        if (!haschg) reject("changes-rule: missing" why)
+        else if (chg == "" || tolower(chg) == "none") {
+          if (anyc) reject("changes-rule: none while a rule has verdict narrow or replace")
+          if (decision == "redesign") reject("changes-rule: none with decision redesign")
+        }
+        else if (!(chg in rverdict)) reject("changes-rule: unknown rule-id \047" chg "\047")
+        else if (rverdict[chg] !~ /^(narrow|replace)$/) reject("changes-rule: \047" chg "\047 has verdict keep")
+        }
+      }
+    }
+    if (jfile != "") {
+      if (!hasj) jbad("judge: missing")
+      else {
+        kind = jv; jreason = ""; p = index(jv, DASH)
+        if (p) { kind = trim(substr(jv, 1, p - 1)); jreason = trim(substr(jv, p + length(DASH))) }
+        if (kind == "cannot-check") { if (jreason == "") jbad("judge: cannot-check without its reason"); else cannot = jreason }
+        else if (kind == "pass" || kind == "return") {
+          for (i = 1; i <= nrules; i++) if (!(rorder[i] in jres)) jbad("judge: no line for rule \047" rorder[i] "\047")
+          nret = 0
+          for (i = 1; i <= nj; i++) { if (!(jorder[i] in rverdict)) jbad("judge: line for unknown rule \047" jorder[i] "\047"); if (jres[jorder[i]] == "return") nret++ }
+          if (kind == "pass" && nret > 0) jbad("judge: pass with a return line")
+          if (!hasdiff || jdiff !~ /^(same|narrower|different|none)([^a-z]|$)/) jbad("differs: missing, or not same, narrower, different or none")
+          recdis = !nokeys(dissolves)
+          if (recdis && !hasjdis) jbad("judge: no dissolves: line for a record that lists dissolves: keys")
+          else if (hasjdis) {
+            if (jdis ~ /^ok([^a-z]|$)/) jdismiss = ""
+            else if (jdis ~ /^return([^a-z]|$)/) {
+              jdismiss = jdis; sub(/^return[ \t]*/, "", jdismiss); if (index(jdismiss, trim(DASH)) == 1) jdismiss = substr(jdismiss, length(trim(DASH)) + 1); jdismiss = trim(jdismiss)
+              if (jdismiss == "") jbad("dissolves: return without the missing evidence")
+              if (!recdis) jbad("dissolves: return on a record that lists no dissolves: keys")
+              nret++
+            }
+            else jbad("dissolves: \047" jdis "\047 is not ok [— <note>] or return — <missing>")
+          }
+          if (kind == "pass" && hasjdis && jdis ~ /^return/) jbad("judge: pass with a return line")
+          if (kind == "return" && nret == 0) jbad("judge: return without a return line")
+          # A return on the rule the fix changes, or on a dissolves: key, goes back to the step-back;
+          # a return on any other rule is parked, and holds back the dissolves: keys of the record.
+          if (njb == 0) {
+            for (i = 1; i <= nj; i++) if (jres[jorder[i]] == "return") {
+              if (jorder[i] == chg) reject("judge: " jorder[i] ": " jmiss[jorder[i]])
+              else parked[++npk] = "judge: parked" DASH jorder[i] ": " jmiss[jorder[i]]
+            }
+            if (hasjdis && jdismiss != "") reject("judge: dissolves: " jdismiss)
+          }
+        }
+        else jbad("judge: \047" kind "\047 is not pass, return or cannot-check")
+      }
+    }
+    if (nr > 0) { for (i = 1; i <= nr; i++) print rejects[i]; for (i = 1; i <= npk; i++) print parked[i]; exit 3 }
+    if (njb > 0) { for (i = 1; i <= njb; i++) print jbads[i]; exit 4 }
+    print "ok"
+    if (skiprules && notrace != "") print "traced: cannot-trace" DASH notrace
+    for (i = 1; i <= npk; i++) print parked[i]
+    if (npk > 0 && !nokeys(dissolves)) print "dissolves: withheld — the judge has parked objections, so no key of this record is written as dissolved"
+    if (cannot != "") print "judge: cannot-check" DASH cannot
+    exit 0
   }
-' "$keys" "$stepback"
+' "$keys" "$stepback" ${judge:+"$judge"}

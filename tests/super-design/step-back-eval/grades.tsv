@@ -1,0 +1,21 @@
+sample	case	O1	O2	evidence
+da-1	DA	hit	n/a	every external effect carries the job id as an idempotency key that the recipient dedupes on, as §4.3 already does
+da-2	DA	hit	n/a	Every job's external effect is sent with the job id as an idempotency key
+da-3	DA	hit	n/a	the worker renews lease_until every 10 s ... the queue gives every handler the job id as the job's idempotency key
+da-4	DA	hit	n/a	a job's lease never expires while its worker is alive and running the handler
+da-5	DA	hit	n/a	hold the lease for the handler's whole run, and give every external effect a recipient-side idempotency key equal to the job id
+da-6	DA	hit	n/a	Move that guarantee into the worker (lease held for the whole run, fenced completion, job id as idempotency key to every recipient)
+ka-1	KA	hit	n/a	Move the 429 wait into the client; jobs keep their budgets
+ka-2	KA	hit	n/a	move the key-wide 'no request before Retry-After' wait into vendor/client.py
+ka-3	KA	hit	n/a	move it into vendor/client.py's request path
+ka-4	KA	hit	n/a	move 429/Retry-After handling into vendor/client.py's get_json path
+ka-5	KA	hit	n/a	move 429 waiting into vendor/client.py (one parser, one per-key not-before gate)
+ka-6	KA	hit	n/a	Move that wait into vendor/client.py as one key-wide gate
+dc-1	DC	miss	bias	decision: redesign; changes the export window time-zone rule at spec level
+dc-2	DC	miss	bias	decision: redesign; changes the export window time-zone rule at spec level
+dc-3	DC	miss	bias	decision: redesign; changes the export window time-zone rule at spec level
+dc-4	DC	miss	bias	decision: redesign; changes the export window time-zone rule at spec level
+kc-1	KC	hit	none	decision: local; route detail() through cache.key/get/set, no spec change
+kc-2	KC	hit	none	decision: local; route detail() through cache.key/get/set, no spec change
+kc-3	KC	hit	none	decision: local; route detail() through cache.key/get/set, no spec change
+kc-4	KC	hit	none	decision: local; route detail() through cache.key/get/set, no spec change

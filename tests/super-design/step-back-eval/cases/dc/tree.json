@@ -1,0 +1,5 @@
+[
+  {"id": "lx", "title": "Ledger exports", "issue_type": "epic", "status": "open", "labels": ["sp:lx"], "description": "Root epic for docs/ledger-exports-design.md."},
+  {"id": "lx.1", "title": "Export windows and queries", "issue_type": "task", "status": "open", "parent": "lx", "labels": ["sp:lx"], "description": "Implement spec §4. files: billing/exports/windows.py\n- [ ] hourly window\n- [ ] daily window"},
+  {"id": "lx.2", "title": "CSV writer and file naming", "issue_type": "task", "status": "open", "parent": "lx", "labels": ["sp:lx"], "description": "Implement spec §3 and §5. files: billing/exports/writer.py\n- [ ] UTC Z timestamps\n- [ ] temp name then rename"}
+]

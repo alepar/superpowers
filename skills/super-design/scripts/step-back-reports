@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Writes the copies of a fix loop's roast reports that the step-back reads: each report with its
+# `fix-shape hint:` lines removed, so the step-back reaches its own rule verdicts before it sees a
+# suggested fix (a supplied fix tends to become the chosen fix). The judge seat reads the
+# originals, hints included, and compares (step-back-prompt.md, judge-prompt.md).
+#
+#   step-back-reports --out DIR REPORT...
+#
+# Each copy is DIR/<report's file name>; an existing copy is overwritten, so a re-run is safe.
+# Nothing else in a report changes. Prints one copy path per report.
+# Exit 0 ok, 2 bad input (no DIR, a missing report, two reports with one file name).
+set -euo pipefail
+
+usage() { echo "usage: step-back-reports --out DIR REPORT..." >&2; exit 2; }
+[ "${1:-}" = --out ] && [ $# -ge 3 ] || usage
+out=$2; shift 2
+mkdir -p "$out" || { echo "cannot create $out" >&2; exit 2; }
+seen=' '
+for r in "$@"; do
+  [ -f "$r" ] || { echo "report not found: $r" >&2; exit 2; }
+  b=$(basename "$r")
+  case "$seen" in *" $b "*) echo "two reports named $b" >&2; exit 2 ;; esac
+  seen="$seen$b "
+done
+for r in "$@"; do
+  c="$out/$(basename "$r")"
+  awk '!/^[ \t]+fix-shape hint:/' "$r" > "$c"
+  echo "$c"
+done

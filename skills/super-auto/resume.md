@@ -81,7 +81,7 @@ A `redesign-<loop>-<K>` record (run-state.md item 7 (Design decisions)) whose `s
 - `aborted — <reason>`: the round runs `local`; before it does, finish the abort (the live abort writes this state first and then runs these same steps, so a crash anywhere in them replays here): park the `degraded-verdict` (`redesign aborted — <reason>`) unless `parked:` already holds it, and remove any `dissolved@r<N>` line for this round's record still in the overrides file and rebuild the ledger with the loop's `findings-ledger` invocation. Both writes are idempotent: with the park present and no such line, nothing is written.
 - `applied`, `thrash — lastGood breach`: nothing to replay; the loop continues from its other records.
 
-The same rules apply to `redesign-design-<K>`, replayed through `super-design`'s re-entry. A recorded step-back's `redesign` is not re-dispatched: `<skills-root>/super-design/scripts/step-back-check --step-back … --keys … --ledger …` is re-run only when a round's step-back has no record yet.
+The same rules apply to `redesign-design-<K>`, replayed through `super-design`'s re-entry. A recorded step-back's `redesign` is not re-dispatched: the check of phase 5's Step 1 (item 5: `<skills-root>/super-design/scripts/step-back-check --step-back … --keys … --ledger …`) is re-run only when a round's step-back has no record yet. A record with a `rules:` list gets a fresh judge, and any exit 3 there is treated as item 5's second.
 
 ## Switching definitions mid-run
 

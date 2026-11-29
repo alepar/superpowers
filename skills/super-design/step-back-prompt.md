@@ -3,8 +3,17 @@
 Use this template for the step-back pass of a roast fix loop: after a roast round's report is read
 and before any fix work for that round starts. It asks one question: would a higher-level
 correction of the design or approach dissolve findings that local fixes keep failing to close?
-A strong model by default (opus; fable where available), in a fresh context, and not the agent
-that authors the fixes, so the review is not anchored on its own fixes.
+On a round where the ledger names a mechanical trigger, it answers by tracing the finding or
+cluster behind the trigger down to the design rules it passes through and giving each rule a
+keep, narrow or replace verdict on evidence, so that "no redesign" is argued rule by rule, the
+same as a redesign. The top model tier (opus; fable where available), in a fresh context, and
+not the agent that authors the fixes, so the review is not anchored on its own fixes. In trials
+the model tier changed the outcome more than any wording.
+
+It reads the roast reports without their `fix-shape hint:` lines (`scripts/step-back-reports`
+writes those copies): a suggested fix read first tends to become the chosen fix. The judge seat
+(`./judge-prompt.md`) reads the originals, checks the record's rules list against the code, and
+compares the record's fix with the hints.
 
 Two loops dispatch it, with different artifacts; everything else is identical:
 
@@ -14,8 +23,10 @@ Two loops dispatch it, with different artifacts; everything else is identical:
 | `super-auto` phase-5 fix loop | `code` | the root spec path, the integration branch and base (`<branch>@<sha>` vs `<base>@<sha>`, reviewed with `git diff <base>...<branch>`), and the epic id |
 
 Both modes also fill `[LEDGER_PATH]` (the absolute path of the loop's findings ledger as rebuilt in
-this round's Step 1: code `<run-dir>/findings-ledger.md`, design `<artifact-dir>/findings-ledger-design.md`)
-and `[KEYS_FILE]` (the absolute path of the round's step-back keys file).
+this round's Step 1: code `<run-dir>/findings-ledger.md`, design `<artifact-dir>/findings-ledger-design.md`),
+`[KEYS_FILE]` (the absolute path of the round's step-back keys file), the report list with the
+hint-free copies' paths, and `[RECORD_RULES]` (the output of `scripts/step-back-check --rules`,
+verbatim).
 
 The caller saves the output verbatim beside the round's roast report, named after it with
 `-step-back` appended (`…-roast-design-2.md` → `…-roast-design-2-step-back.md`), and records one
@@ -89,6 +100,9 @@ Task tool (general-purpose), model: opus:
     …
     [A finding's key is its `[SEV] <location>` prefix, verbatim: `[Blocking] §4.3`; a round-tagged
     form is `r2 [Blocking] §4.3`.]
+    These are copies without the roast's fix-shape hints; the ledger's `text` pointer names the
+    original, so read the copy listed here for that round. The hints are held back until your
+    record exists: a judge compares your fix with them afterwards.
 
     ## Prior step-back records
     [Each earlier round's step-back file, oldest first, as `<stepback round="N" path="…"/>`,
@@ -102,18 +116,51 @@ Task tool (general-purpose), model: opus:
     - `defect-type`: a finding touches an interface, a contract, shared data or externally
       observable behaviour, rather than an algorithm or internal structure.
 
-    When the ledger names a mechanical trigger, a `local` decision carries a `trigger-dispute:`
-    line: the evidence that the trigger misreads these findings (for example, noise, or
-    findings that are independent of each other). The caller's check rejects `local` without
-    it, and the caller parks the dispute for a human rather than forcing a redesign. A
-    `redesign` names the owning decision in `changes:`, which the amend designer starts from:
-    ask which design decision owns these findings, and whether it should change. Keep it targeted: change the one decision that
-    generates the findings, not the whole design.
+    ## The traced defect (when the ledger names a mechanical trigger, and for any redesign)
 
-    `local` is the right answer when the findings are independent or when a redesign would cost
-    more than the local fixes it saves. A `local` decision can still name clusters: findings that
-    are one rule applied inconsistently get swept together, so the rule's other instances do not
-    come back as new findings next round. Say so plainly; recommending no redesign is a normal result.
+    Pick the one finding, or the one cluster, behind the trigger: the ledger's trigger evidence
+    names the keys it counted. Trace why the system behaves this way, one cause per step, each
+    with its location; stay on the system, not on why nobody caught it, and follow the chain
+    through every component it touches, including one a report treats as correct. Stop at the
+    design rules it passes through: deliberate choices stated in the spec, a bead, a comment or
+    a test, or evident from the structure. There is usually more than one.
+
+    For each rule, find where it is stated and why it was made. Then go and collect evidence;
+    this is what changes verdicts, and reasoning about a rule without new information mostly
+    confirms the first idea. Ask how the code (or the spec) handles the same situation
+    elsewhere: a sibling path that already applies a different rule is the strongest evidence
+    there is. Ask what relies on the rule, and whether its reason fits this case or was made for
+    another. A line that restates the rule is not evidence, "this cannot happen" needs a source,
+    and a rule whose reason you cannot find is not yet one to remove or to defend: say so.
+
+    Give each rule a verdict: keep, narrow (keep it for the case it was made for and change it
+    for this one), or replace. Keep is a normal verdict and needs evidence as much as the
+    others. The fix follows from the verdicts; when more than one rule could change, change the
+    one fewer things rely on. The decision follows too: `redesign` when the rule the fix changes
+    is a design decision of the spec or the task tree, `local` when every rule keeps or the
+    change stays inside one implementation. A judge seat reads your rules list with the code
+    open and objects to a verdict whose evidence is a restatement, whose sibling search does not
+    say where it looked, or whose "cannot happen" has no source. An objection to the rule your
+    fix changes, or to a `dissolves:` key, sends the record back to you; others are parked for a
+    human.
+
+    Without a mechanical trigger, a `local` decision may leave the traced defect out: use it when
+    one finding or cluster needs its owning rule judged, and leave it out for findings that are
+    independent. If you cannot trace (the artifact, a branch or a file the chain needs cannot be
+    read), write `traced: cannot-trace — <what>` and leave the rest of the traced fields out; the
+    caller parks it for a human.
+
+    When the ledger names a mechanical trigger, a `local` decision also carries a
+    `trigger-dispute:` line: the evidence that the trigger misreads these findings (for example,
+    noise, or findings that are independent of each other), which your kept rules can supply.
+    The caller's check rejects `local` without it, and the caller parks the dispute for a human
+    rather than forcing a redesign. A `redesign` names the owning decision in `changes:`, which
+    the amend designer starts from. Keep it targeted: change the one decision that generates the
+    findings, not the whole design.
+
+    A `local` decision can still name clusters: findings that are one rule applied
+    inconsistently get swept together, so the rule's other instances do not come back as new
+    findings next round.
 
     ## Output (exactly these fields)
 
@@ -124,6 +171,10 @@ Task tool (general-purpose), model: opus:
     clusters: <"none", or one line per cluster, on its own `- ` line below this one, of findings that share one cause and one fix:
       `- <cluster-id>: <member keys, comma-separated, each `rN [SEV] <location>` verbatim> | rule: <the one fix that applies to every instance, including instances the roast did not cite>`>
     trigger-dispute: <`local` under a mechanical trigger only: the evidence that the trigger misreads these findings; omit otherwise>
+
+    The traced defect's fields, with the rules step-back-check enforces (its own text; the
+    judge record below is the judge seat's, shown so you know what it checks):
+    [RECORD_RULES]
 
     For `redesign` only:
     changes: <the owning decision or approach that changes, and where it is stated (spec §, file, bead)>

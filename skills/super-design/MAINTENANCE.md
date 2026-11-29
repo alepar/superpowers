@@ -64,3 +64,49 @@ changes, each giving a format one source or a precondition failure a route:
   Amend Mode aborts with the clause), `--emit` (the filing sequence reads the record through the
   check's own parser), and `--rules` (the designer prompt pastes the rule list instead of a hand copy).
 - `coverage-precheck`'s header is the coverage ledger's grammar source, the `graph` line shape included.
+
+## Step-back: traced defect, rules list, judge seat (2026-11-28)
+
+Bead `super-plan-cx0`, all five changes the human partner chose. Eval:
+`tests/super-design/step-back-eval/`.
+- **Traced defect.** On a forced round (the ledger names a mechanical trigger), and for any
+  redesign, the step-back traces the finding or cluster behind the trigger to the design rules
+  it passes through. It gives each rule a keep, narrow or replace verdict on collected
+  evidence, including how the code or spec handles the same situation elsewhere. This replaces
+  the old "local is the right answer when…" default, so a no-redesign call is argued rule by
+  rule, the same as a redesign.
+- **Hidden fixes.** `scripts/step-back-reports` writes report copies without `fix-shape hint:`
+  lines for the step-back. The judge reads the originals and fills `differs:`. The bead asked
+  for the hints to be shown to the step-back after its verdicts. A second turn to the same
+  agent was declined: one task per agent, and harness portability. The coordinator accepted
+  the deviation.
+- **Rules list.** `step-back-check --check-rules` validates `traced:`, `chain:`, `rules:`,
+  `changes-rule:` and `fix:`. `--rules` prints that grammar and the judge record's, and both
+  prompts paste it. Each rule has one field per line, because a field split on ` | <field>:`
+  shifts when a rule's own text holds the separator. The field names are shared with
+  superpowers-wf's typed JSON, kebab-case here and snake_case there.
+- **Judge seat.** `judge-prompt.md` checks that each verdict rests on found evidence, that the
+  sibling search names where it looked, and that every "cannot happen" has a source, and checks
+  each `dissolves:` key against the fix. A return on the `changes-rule:` rule or a `dissolves:`
+  key becomes a `reject: judge:` line on the existing re-dispatch route. Other returns are parked.
+  `cannot-check` is parked and the record is acted on. A record the judge returns twice (or whose
+  re-dispatch then fails its grammar) is a judge-disputed record: acted on for its decision and
+  clusters, with none of its `dissolves:` written and the judge's lines parked. It is never
+  forced into a redesign: under a mechanical trigger a rejected `local` record becomes a forced
+  redesign, and an evidence dispute is no reason for one. A step-back that cannot trace writes
+  `traced: cannot-trace — <what>`, which is parked.
+- **Model tier.** Both seats run on the top tier. super-auto's dispatch table defers model to
+  the templates, so code mode keeps it.
+
+**Why the judge stays, and why only some objections re-dispatch.** On Opus, outcomes did not
+differ between templates (see the eval). In the eval, a return corrected a `dissolves:` key that
+the old loop would have written to the overrides file while the finding was still open: a ledger
+correctness error, not a wording one. The human partner chose the cheaper rule: a return on the
+record's `changes-rule:` rule or on a `dissolves:` key sends the record back, and any other
+objection is printed as `judge: parked — …` and parked, and the rest of the record is acted on.
+While any objection is parked, the record writes none of its `dissolves:` keys (`dissolves:
+withheld`): they stay open for the next roast, so a bad dissolve the judge saw but did not
+return is not written. This keeps the correctness catch the human partner chose. Measured cost per forced round: about 2.2x the old step-back with no re-dispatch, and
+about 2.9x expected. On the eval's da-4 record (an over-claimed dissolve), all three
+cheaper-rule judge runs either sent the record back or parked an objection, so its keys would
+not have been written in any of them.

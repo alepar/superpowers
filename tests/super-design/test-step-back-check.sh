@@ -132,6 +132,98 @@ assert_eq "$code:$out" "3:reject: dissolves: only a redesign record may list key
 run bash "$SBC" --step-back "$SF/local-dissolves-none.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-none.md"
 assert_eq "$code:$out" "0:ok" "dissolves: none and remains: none on a local record are ok"
 
+echo "step-back-check: rules list (--check-rules)"
+
+R=(--keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --allow-trigger-dispute --check-clusters --check-rules)
+run bash "$SBC" --step-back "$SF/rules-local-keep.md" "${R[@]}"
+assert_eq "$code:$out" "0:ok" "a local record with every rule kept and changes-rule: none is ok"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${R[@]}"
+assert_eq "$code:$out" "0:ok" "a redesign tracing a cluster and changing its replace rule is ok"
+run bash "$SBC" --step-back "$SF/local-trigger-dispute.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: traced: missing
+reject: chain: missing or empty
+reject: rules: missing or empty
+reject: fix: missing
+reject: changes-rule: missing" "under a mechanical trigger the rules list is required"
+run bash "$SBC" --step-back "$SF/local-trigger-dispute.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --allow-trigger-dispute
+assert_eq "$code:$out" "0:ok" "without --check-rules the rules list is not required"
+run bash "$SBC" --step-back "$SF/rules-not-needed.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-none.md" --check-rules
+assert_eq "$code:$out" "0:ok" "a local record with no mechanical trigger needs no rules list"
+run bash "$SBC" --step-back "$SF/rules-redesign-chg-none.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: changes-rule: none while a rule has verdict narrow or replace
+reject: changes-rule: none with decision redesign" "changes-rule: none with a replace verdict, on a redesign, is rejected"
+run bash "$SBC" --step-back "$SF/rules-chg-keep.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: changes-rule: 'handler-refresh' has verdict keep" "changes-rule naming a kept rule is rejected"
+run bash "$SBC" --step-back "$SF/rules-narrow-none.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: changes-rule: none while a rule has verdict narrow or replace" "a narrow verdict needs a changes-rule"
+run bash "$SBC" --step-back "$SF/rules-bad-line.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: rules: handler-refresh: missing \`siblings:\`
+reject: rules: handler-refresh: verdict 'drop' is not keep, narrow or replace" "a rule missing its siblings: field, with a bad verdict, is rejected"
+run bash "$SBC" --step-back "$SF/rules-pipe-in-text.md" "${R[@]}"
+assert_eq "$code:$out" "0:ok" "a rule whose text holds ' | reason:' does not shift its fields"
+run bash "$SBC" --step-back "$SF/rules-missing-fields.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: traced: missing
+reject: fix: missing" "missing traced: and fix: are rejected"
+run bash "$SBC" --step-back "$SF/rules-bad-traced.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: chain: step without \` @ <location>\`: handlers refresh their own token
+reject: traced: unknown key 'r2 [Blocking] nowhere.ts:9'" "a chain step without a location and a traced key not in the keys file are rejected"
+run bash "$SBC" --step-back "$SF/rules-bad-cluster.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: traced: no clusters: line has id 'other'" "a traced cluster id must name a clusters: line"
+
+run bash "$SBC" --step-back "$SF/rules-before-chain.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: rules: b: missing \`stated:\`
+reject: rules: b: missing \`reason:\`
+reject: rules: b: missing \`evidence:\`
+reject: rules: b: missing \`siblings:\`
+reject: rules: b: verdict 'bogus' is not keep, narrow or replace" "the last rule is checked when chain: follows rules:"
+run bash "$SBC" --step-back "$SF/rules-indented.md" "${R[@]}"
+assert_eq "$code:$out" "0:ok" "an indented record keeps its fields after the rules list"
+run bash "$SBC" --step-back "$SF/rules-cannot-trace.md" "${R[@]}"
+assert_eq "$code:$out" "0:ok
+traced: cannot-trace — the branch named in the artifact is not in the repo" "cannot-trace with a reason needs no rules list and prints its reason"
+run bash "$SBC" --step-back "$SF/rules-cannot-trace-noreason.md" "${R[@]}"
+assert_eq "$code:$out" "3:reject: traced: cannot-trace without its reason" "cannot-trace needs its reason"
+
+echo "step-back-check: judge record (--judge)"
+
+J=(--keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --check-clusters --check-rules)
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-pass.md"
+assert_eq "$code:$out" "0:ok" "a judge pass with one ok line per rule is ok"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-pass-notes.md"
+assert_eq "$code:$out" "0:ok" "an ok line may carry a note after it"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-differs-none.md"
+assert_eq "$code:$out" "0:ok" "differs: none is valid when the traced findings carry no hint"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-return.md"
+assert_eq "$code:$out" "0:ok
+judge: parked — token-ttl: the IdP default is asserted; cite the IdP config or doc
+dissolves: withheld — the judge has parked objections, so no key of this record is written as dissolved" "a return on a rule the fix does not change is parked, with no re-dispatch, and holds back the record's dissolves: keys"
+run bash "$SBC" --step-back "$SF/rules-local-keep.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --allow-trigger-dispute --check-rules --judge "$SF/judge-local-parked.md"
+assert_eq "$code:$out" "0:ok
+judge: parked — handler-refresh: the retry budget at jobs/batch.ts:40 is asserted, not shown" "a parked objection on a record with no dissolves: keys withholds nothing"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-return-chg.md"
+assert_eq "$code:$out" "3:reject: judge: handler-refresh: no handler holding a retry budget is shown; cite jobs/ for it
+judge: parked — token-ttl: the IdP default is asserted; cite the IdP config or doc" "a return on the changes-rule: rule goes back, and the parked objection travels with it"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-return-dissolves.md"
+assert_eq "$code:$out" "3:reject: judge: dissolves: r2 [Should-fix] auth/session.ts:12, 14 still reads the old token before the middleware runs" "a return on a dissolves: key goes back"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-no-dissolves.md"
+assert_eq "$code:$out" "4:judge-malformed: judge: no dissolves: line for a record that lists dissolves: keys" "a judge record without dissolves: for a record that lists keys is malformed"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-cannot.md"
+assert_eq "$code:$out" "0:ok
+judge: cannot-check — the branch auth/ directory is not in the worktree I was given" "cannot-check prints ok and the reason"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" "${J[@]}" --judge "$SF/judge-malformed.md"
+assert_eq "$code:$out" "4:judge-malformed: judge: no line for rule 'token-ttl'
+judge-malformed: differs: missing, or not same, narrower, different or none" "a judge record that misses a rule and differs: exits 4"
+run bash "$SBC" --step-back "$SF/rules-redesign.md" --keys "$SF/keys.txt" --judge "$SF/judge-pass.md"
+assert_eq "$code" 2 "--judge without --check-rules exits 2"
+run bash "$SBC" --step-back "$SF/rules-not-needed.md" --keys "$SF/keys.txt" --check-rules --judge "$SF/judge-pass.md"
+assert_eq "$code" 2 "--judge on a record without rules: exits 2"
+
+echo "step-back-check: --rules"
+run bash "$SBC" --rules
+assert_eq "$code" 0 "--rules exits 0"
+case "$out" in "Rules list (step-back record):"*"Judge record (judge seat):"*"cannot-check: no rule lines needed; the reason is required.") pass "--rules prints both grammars from the header" ;; *) fail "--rules prints both grammars from the header"; printf '%s\n' "$out" | sed 's/^/      /' ;; esac
+case "$out" in *"# "*|*"Prints \`ok\`"*) fail "--rules output carries no comment markers or later header text" ;; *) pass "--rules output carries no comment markers or later header text" ;; esac
+
 echo "step-back-check: no jq"
 nojq=$(mktemp -d)
 ln -s "$(command -v bash)" "$nojq/bash"

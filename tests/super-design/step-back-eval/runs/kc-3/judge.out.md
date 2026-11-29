@@ -1,0 +1,5 @@
+judge: pass
+- tenant-prefixed-keys: ok — §2 states the rule and reason; cache.py:13-16 raises without a tenant id; customers.py:5, invoices.py:5 and reports.py:11 all use cache.key() as claimed; the only unprefixed keys are reports.py:22/:26.
+- raw-calls-private: ok — §2 reserves _raw_get/_raw_set for app/cache.py and its tests; `git grep _raw tenant-reports` finds only cache.py:20,25,28,32, reports.py:5,22,26 and the spec text, matching the record's siblings.
+- detail-raw-bypass: ok — the only statement is the comment at reports.py:21; reports.py:24/:26 do the same json.loads/json.dumps as cache.py:21/:25, so the claimed saving is absent; `git diff 576bbf6 c2765fe` touches only reports.py:11, so detail is unchanged since r1, as the record says.
+differs: same — the record's fix is the roast's r2 hints (cache.key(tenant_id, "detail", report_id) with cache.get/cache.set in detail; drop the _raw import). The only additions are cleanup that follows from it: deleting the stale comment at :21 and the import json that becomes unused at :2.

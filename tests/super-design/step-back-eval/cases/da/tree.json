@@ -1,0 +1,8 @@
+[
+  {"id": "bj", "title": "Background jobs", "issue_type": "epic", "status": "open", "labels": ["sp:bj"], "description": "Root epic for docs/jobs-design.md."},
+  {"id": "bj.1", "title": "Jobs table, claim and lease", "issue_type": "task", "status": "open", "parent": "bj", "labels": ["sp:bj"], "description": "Implement spec §2. owns: jobs table, claim query; files: jobs/queue.py\n- [ ] claim sets lease_until = now() + 30s\n- [ ] expired leases are reclaimable"},
+  {"id": "bj.2", "title": "Retry loop", "issue_type": "task", "status": "open", "parent": "bj", "labels": ["sp:bj"], "description": "Implement spec §3. files: jobs/worker.py\n- [ ] 3 retries at 1/4/16 s, then failed"},
+  {"id": "bj.3", "title": "Email handler", "issue_type": "task", "status": "open", "parent": "bj", "labels": ["sp:bj"], "description": "Implement spec §4.1. files: jobs/email.py\n- [ ] email_sent check and insert"},
+  {"id": "bj.4", "title": "Webhook handler", "issue_type": "task", "status": "open", "parent": "bj", "labels": ["sp:bj"], "description": "Implement spec §4.2. files: jobs/webhook.py"},
+  {"id": "bj.5", "title": "Payment capture handler", "issue_type": "task", "status": "open", "parent": "bj", "labels": ["sp:bj"], "description": "Implement spec §4.3. files: jobs/payment.py\n- [ ] Idempotency-Key: <job id>\n- [ ] stored result short-circuits a re-run"}
+]
