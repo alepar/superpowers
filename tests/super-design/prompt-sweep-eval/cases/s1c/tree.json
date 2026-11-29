@@ -1,0 +1,5 @@
+[
+  {"id": "wh", "title": "Webhook delivery", "issue_type": "epic", "status": "open", "labels": ["sp:wh"], "description": "Root epic for docs/webhook-design.md."},
+  {"id": "wh.1", "title": "Handler retry loop", "issue_type": "task", "status": "open", "parent": "wh", "labels": ["sp:wh"], "description": "Per-handler retry per spec §4. owns: retry loop; files: hooks/retry.py\n- [ ] at most 5 retries per request"},
+  {"id": "wh.2", "title": "Migrate the 40 handlers to the retry loop", "issue_type": "task", "status": "open", "parent": "wh", "labels": ["sp:wh"], "description": "consumes: retry loop; blocked-by wh.1: consumes retry loop; files: hooks/handlers/*.py\n- [ ] every handler retries through hooks/retry.py"}
+]

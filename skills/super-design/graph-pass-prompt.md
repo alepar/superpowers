@@ -3,11 +3,11 @@
 Use this template for §Parallelism Pass: once per run, on the settled tree, after the roast loop
 and before the design-ready point. It looks at the whole bead graph for cheap ways to shorten
 the longest chain: edges that encode narrative order, epic-level gates whose dependents need only
-specific leaves, and chains serialized on one shared file. **Model: opus.** Fresh context.
+specific leaves, and chains serialized on one shared file. A strong model (opus) and a fresh context by default.
 
 The numbers come from `scripts/graph-shape`; the reviewer judges only the edges. The caller
 pastes §Decomposition's "Blocking deps encode genuine blocking" paragraph and its five edge rules
-verbatim into `## Edge rules`.
+into `## Edge rules`, so the pass judges by the standard the tree was built to.
 
 ```
 Task tool (general-purpose), model: opus:
@@ -16,7 +16,7 @@ Task tool (general-purpose), model: opus:
     You are looking at a settled design tree just before it goes to execution. Execution runs
     every ready bead at once and spends one round per bead along a chain of blocking edges, so
     the longest chain sets the run's length. Your job: find the low-hanging ways to shorten it.
-    Change edges, not scope: no new work, no re-decomposition.
+    Change edges; scope changes (a file split, a seam contract) go out as `proposal:` lines.
 
     You are read-only. Read the dump below and use `bd show` / `bd list` as needed. Edit
     nothing, add or remove no edges, create no beads. Your output is a list of proposed changes
@@ -53,7 +53,8 @@ Task tool (general-purpose), model: opus:
     interface. Otherwise `safe no`. Proposals are never safe.
 
     `keep` is a normal answer for an edge that carries a real artifact. Say so in one line and
-    move on. Report only changes that shorten the chain or remove an epic-level gate.
+    move on. Propose `drop`, `narrow` or `repoint` where it shortens the chain or removes an
+    epic-level gate; otherwise the edge is `keep`.
 
     ## Output (exactly these lines)
 

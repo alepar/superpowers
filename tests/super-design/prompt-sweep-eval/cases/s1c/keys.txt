@@ -1,0 +1,3 @@
+r1 [Blocking] spec §4 Retries
+r2 [Blocking] spec §4 Retries
+r2 [Should-fix] spec §6 Ordering

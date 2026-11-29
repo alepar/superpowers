@@ -2,17 +2,22 @@
 # Validates one amend record before Amend Mode, or a resume, acts on it.
 #
 #   amend-check --loop code|design --amend AMEND_FILE --ledger LEDGER_FILE --specs SPEC... [--base REV]
+#   amend-check --emit work|supersedes --amend AMEND_FILE
+#   amend-check --rules
 #
 # AMEND_FILE: the amend designer's record, `amend-<loop>-<K>.md`. LEDGER_FILE: the findings ledger
 # findings-ledger wrote. SPEC...: the spec paths the designer may edit; the first is the root spec.
 # REV: the git revision the spec diff is taken against (default HEAD); the specs are compared in
 # the working tree, so the check runs before anything is committed.
+# --emit prints the record's work: items as `<title>\t<rest of the line>` or its supersedes: items as
+# `<old id>\t<title>`, parsed by the same code the check uses, so the filing sequence files what
+# passed. --rules prints the grammar and rules below, for the amend designer's prompt.
 #
 # Owns: the record grammar and the rules a record must pass. A field header is a line at column 0
 # (`owners:`, `amended:`, `work:`, `supersedes:`, `unchanged:`, `requirements:`); its items are the `- `
 # lines that follow.
 #   owners:    - <key> -> owner: <spec> §<section> | -> local | -> disputed: <reason> | -> recovery: <reason>
-#              (arrow ` → ` or ` -> `)
+#              | -> outside: <the Goal or baseline clause, quoted>   (arrow ` → ` or ` -> `)
 #   amended:   - <spec> §<section>        (`amended: none` inline lists no section)
 #   work:      - <title> | <description> | <files> | covers: <key>, <key>
 #   supersedes: - <old bead id> -> <work: title that replaces it>   (design loop only; `supersedes: none`, a `- none` item, or absent lists nothing)
@@ -23,13 +28,15 @@
 # is safe; its keys split only on `, [`.
 # Rules, checked in this order, each printing `reject: <rule>: <detail>`:
 #   owners    every open key is in owners:, and every owners: key is an open key, each key once
+#   outside   an `outside:` owner names a non-empty clause. It needs no work: line: the decision is the
+#             human's, and Amend Mode aborts the cycle with that clause
 #   work      every work: line covers at least one key
 #   recovery  a review-state key (an `untested:`, `unreviewed:` or `final review` location naming a whole-epic review, review provenance,
 #             review-inputs, a review collection or collection gap, or an unreviewed final-review
 #             cluster) is routed `recovery:`, never covered by a work: line: no bead can produce a
 #             review state; super-auto §Review collection recovers it. Only a review-state key may
 #             be routed `recovery:`
-#   reverse   every non-disputed, non-recovery open key is in some work: covers:; under --loop design a key that
+#   reverse   every non-disputed, non-recovery, non-outside open key is in some work: covers:; under --loop design a key that
 #             is `owner:` a section listed in amended: also passes (a `local` key still needs a work:
 #             line); under --loop code it does not, since only a bead changes code
 #   supersedes under --loop code any item rejects; under --loop design each item is `<id> -> <title>`
@@ -57,14 +64,21 @@
 # Role: the gate Amend Mode and resume pass before acting on a record; no caller acts on an amend
 # file this script has not passed.
 #
-# Prints `ok`, or one `reject:` line per problem. Pure bash, awk and git: needs no jq.
+# Prints `ok` (after one `outside: <key>: <clause>` line per outside owner, which Amend Mode
+# aborts on), or one `reject:` line per problem. Pure bash, awk and git: needs no jq.
 # Exit 0 ok, 3 rejected, 2 bad input; a git failure is exit 2, never a reject.
 set -euo pipefail
 
-usage() { echo "usage: amend-check --loop code|design --amend AMEND_FILE --ledger LEDGER_FILE --specs SPEC... [--base REV]" >&2; exit 2; }
-loop='' amend='' ledger='' base=HEAD specs=()
+usage() { echo "usage: amend-check --loop code|design --amend AMEND_FILE --ledger LEDGER_FILE --specs SPEC... [--base REV] | --emit work|supersedes --amend AMEND_FILE | --rules" >&2; exit 2; }
+if [ "${1:-}" = --rules ]; then
+  [ $# -eq 1 ] || usage
+  sed -n '/^# Owns:/,/^# Does not:/{/^# Does not:/d;s/^# \{0,1\}//;p;}' "$0"
+  exit 0
+fi
+loop='' amend='' ledger='' base=HEAD specs=() emit=''
 while [ $# -gt 0 ]; do
   case "$1" in
+    --emit) [ $# -ge 2 ] || usage; emit=$2; shift 2 ;;
     --loop) [ $# -ge 2 ] || usage; loop=$2; shift 2 ;;
     --amend) [ $# -ge 2 ] || usage; amend=$2; shift 2 ;;
     --ledger) [ $# -ge 2 ] || usage; ledger=$2; shift 2 ;;
@@ -75,15 +89,105 @@ while [ $# -gt 0 ]; do
     *) usage ;;
   esac
 done
-case "$loop" in code|design) ;; *) usage ;; esac
-[ -n "$amend" ] && [ -n "$ledger" ] && [ "${#specs[@]}" -gt 0 ] || usage
+if [ -n "$emit" ]; then
+  case "$emit" in work|supersedes) ;; *) usage ;; esac
+  [ -n "$amend" ] && [ -z "$loop$ledger" ] && [ "${#specs[@]}" -eq 0 ] || usage
+else
+  case "$loop" in code|design) ;; *) usage ;; esac
+  [ -n "$amend" ] && [ -n "$ledger" ] && [ "${#specs[@]}" -gt 0 ] || usage
+  [ -f "$ledger" ] || { echo "ledger not found: $ledger" >&2; exit 2; }
+  for sp in "${specs[@]}"; do [ -f "$sp" ] || { echo "spec not found: $sp" >&2; exit 2; }; done
+fi
 [ -f "$amend" ] || { echo "amend file not found: $amend" >&2; exit 2; }
-[ -f "$ledger" ] || { echo "ledger not found: $ledger" >&2; exit 2; }
-for sp in "${specs[@]}"; do [ -f "$sp" ] || { echo "spec not found: $sp" >&2; exit 2; }; done
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 rejects="$tmp/rejects"; : > "$rejects"
+
+# --- parse the record into owners.txt, amended.txt, work.txt (tab-separated); malformed lines reject ---
+awk -v dir="$tmp" '
+  function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+  function stripr(k) { k = trim(k); sub(/^r[0-9]+ /, "", k); return k }
+  function reject(r) { print "reject: " r >> (dir "/rejects.parse") }
+  function secsplit(s, what,   p) {
+    p = index(s, "§")
+    if (p == 0) { reject(what ": expected <spec> §<section>: " s); return 0 }
+    spec = trim(substr(s, 1, p - 1)); sec = trim(substr(s, p + length("§")))
+    if (spec == "" || sec == "") { reject(what ": expected <spec> §<section>: " s); return 0 }
+    return 1
+  }
+  function owner(item,   s, off, n, p1, p2, p, l, j, tail, key) {
+    s = item; off = 0; n = 0
+    while (1) {
+      p1 = index(s, " → "); p2 = index(s, " -> ")
+      if (p1 == 0 && p2 == 0) break
+      if (p2 == 0 || (p1 > 0 && p1 < p2)) { p = p1; l = length(" → ") } else { p = p2; l = 4 }
+      apos[++n] = off + p; alen[n] = l
+      off += p + l - 1; s = substr(s, p + l)
+    }
+    for (j = n; j >= 1; j--) {
+      tail = substr(item, apos[j] + alen[j]); key = stripr(substr(item, 1, apos[j] - 1))
+      if (tail ~ /^local[ \t\r]*$/) { print key "\tlocal\t\t" >> (dir "/owners.txt"); return }
+      if (tail ~ /^disputed:/) { sub(/^disputed:[ \t]*/, "", tail); print key "\tdisputed\t\t" trim(tail) >> (dir "/owners.txt"); return }
+      if (tail ~ /^recovery:/) { sub(/^recovery:[ \t]*/, "", tail); print key "\trecovery\t\t" trim(tail) >> (dir "/owners.txt"); return }
+      if (tail ~ /^outside:/) {
+        sub(/^outside:[ \t]*/, "", tail)
+        if (trim(tail) == "") reject("outside: no clause named: " item)
+        print key "\toutside\t\t" trim(tail) >> (dir "/owners.txt"); return
+      }
+      if (tail ~ /^owner:/) {
+        sub(/^owner:[ \t]*/, "", tail)
+        if (secsplit(tail, "owners")) print key "\towner\t" spec "\t" sec >> (dir "/owners.txt")
+        return
+      }
+    }
+    reject("owners: line is not <key> -> owner: <spec> §<section> | local | disputed: <reason> | recovery: <reason> | outside: <clause>: " item)
+  }
+  function work(item,   p, last, rest, title, c, k) {
+    last = 0; rest = item; p = 0
+    while (match(rest, /[ \t]\|[ \t]*covers:/)) { last = p + RSTART; p += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH) }
+    title = trim(item); sub(/ \|.*$/, "", title)
+    rest = substr(trim(item), length(title) + 1); sub(/^ \|[ \t]*/, "", rest)
+    print title "\t" rest >> (dir "/work.items")
+    if (!last) { print title "\t" >> (dir "/work.txt"); return }
+    c = substr(item, p + 1)
+    nk = 0
+    while (match(c, /,[ \t]*(r[0-9]+ )?\[/)) { addkey(title, substr(c, 1, RSTART - 1)); c = substr(c, RSTART + 1) }
+    addkey(title, c)
+    if (nk == 0) print title "\t" >> (dir "/work.txt")
+  }
+  function supersede(item,   p1, p2, p, l, id, title) {
+    if (tolower(item) == "none") return
+    p1 = index(item, " → "); p2 = index(item, " -> ")
+    if (p1 == 0 && p2 == 0) { reject("supersedes: malformed line: " item); return }
+    if (p2 == 0 || (p1 > 0 && p1 < p2)) { p = p1; l = length(" → ") } else { p = p2; l = 4 }
+    id = trim(substr(item, 1, p - 1)); title = trim(substr(item, p + l))
+    if (id !~ /^[A-Za-z0-9._-]+$/ || title == "") { reject("supersedes: malformed line: " item); return }
+    print id "\t" title >> (dir "/supersedes.txt")
+  }
+  function addkey(title, k) { k = stripr(k); if (k == "" || tolower(k) == "none") return; nk++; print title "\t" k >> (dir "/work.txt") }
+  { sub(/\r$/, "") }
+  /^(owners|amended|work|unchanged|supersedes):/ {
+    field = $0; sub(/:.*/, "", field)
+    rest = $0; sub(/^[a-z]+:[ \t]*/, "", rest); rest = trim(rest)
+    if (field == "amended" && rest != "" && tolower(rest) != "none" && secsplit(rest, "amended")) print spec "\t" sec >> (dir "/amended.txt")
+    next
+  }
+  /^[A-Za-z][A-Za-z_-]*:/ { field = ""; next }
+  /^[ \t]*- / && field != "" {
+    item = $0; sub(/^[ \t]*- /, "", item); item = trim(item)
+    if (field == "owners") owner(item)
+    else if (field == "work") work(item)
+    else if (field == "supersedes") supersede(item)
+    else if (field == "amended") { if (secsplit(item, "amended")) print spec "\t" sec >> (dir "/amended.txt") }
+  }
+' "$amend"
+for f in owners.txt amended.txt work.txt work.items supersedes.txt rejects.parse; do [ -f "$tmp/$f" ] || : > "$tmp/$f"; done
+
+if [ -n "$emit" ]; then
+  if [ "$emit" = work ]; then cat "$tmp/work.items"; else cat "$tmp/supersedes.txt"; fi
+  exit 0
+fi
 
 # --- git: base revision, per-spec hunks and base-side text. Any failure is exit 2. ---
 git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1 || { echo "git: cannot resolve --base '$base' to a commit (or not a git repository)" >&2; exit 2; }
@@ -123,79 +227,6 @@ awk '
     if (status == "open" || status ~ /^open \((returned r[0-9]+|fix not landed)\)$/) { key = trim(key); sub(/^r[0-9]+ /, "", key); print key }
   }
 ' "$ledger" | awk '!seen[$0]++' > "$tmp/open.txt"
-
-# --- parse the record into owners.txt, amended.txt, work.txt (tab-separated); malformed lines reject ---
-awk -v dir="$tmp" '
-  function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
-  function stripr(k) { k = trim(k); sub(/^r[0-9]+ /, "", k); return k }
-  function reject(r) { print "reject: " r >> (dir "/rejects.parse") }
-  function secsplit(s, what,   p) {
-    p = index(s, "§")
-    if (p == 0) { reject(what ": expected <spec> §<section>: " s); return 0 }
-    spec = trim(substr(s, 1, p - 1)); sec = trim(substr(s, p + length("§")))
-    if (spec == "" || sec == "") { reject(what ": expected <spec> §<section>: " s); return 0 }
-    return 1
-  }
-  function owner(item,   s, off, n, p1, p2, p, l, j, tail, key) {
-    s = item; off = 0; n = 0
-    while (1) {
-      p1 = index(s, " → "); p2 = index(s, " -> ")
-      if (p1 == 0 && p2 == 0) break
-      if (p2 == 0 || (p1 > 0 && p1 < p2)) { p = p1; l = length(" → ") } else { p = p2; l = 4 }
-      apos[++n] = off + p; alen[n] = l
-      off += p + l - 1; s = substr(s, p + l)
-    }
-    for (j = n; j >= 1; j--) {
-      tail = substr(item, apos[j] + alen[j]); key = stripr(substr(item, 1, apos[j] - 1))
-      if (tail ~ /^local[ \t\r]*$/) { print key "\tlocal\t\t" >> (dir "/owners.txt"); return }
-      if (tail ~ /^disputed:/) { sub(/^disputed:[ \t]*/, "", tail); print key "\tdisputed\t\t" trim(tail) >> (dir "/owners.txt"); return }
-      if (tail ~ /^recovery:/) { sub(/^recovery:[ \t]*/, "", tail); print key "\trecovery\t\t" trim(tail) >> (dir "/owners.txt"); return }
-      if (tail ~ /^owner:/) {
-        sub(/^owner:[ \t]*/, "", tail)
-        if (secsplit(tail, "owners")) print key "\towner\t" spec "\t" sec >> (dir "/owners.txt")
-        return
-      }
-    }
-    reject("owners: line is not <key> -> owner: <spec> §<section> | local | disputed: <reason> | recovery: <reason>: " item)
-  }
-  function work(item,   p, last, rest, title, c, k) {
-    last = 0; rest = item; p = 0
-    while (match(rest, /[ \t]\|[ \t]*covers:/)) { last = p + RSTART; p += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH) }
-    title = trim(item); sub(/ \|.*$/, "", title)
-    if (!last) { print title "\t" >> (dir "/work.txt"); return }
-    c = substr(item, p + 1)
-    nk = 0
-    while (match(c, /,[ \t]*(r[0-9]+ )?\[/)) { addkey(title, substr(c, 1, RSTART - 1)); c = substr(c, RSTART + 1) }
-    addkey(title, c)
-    if (nk == 0) print title "\t" >> (dir "/work.txt")
-  }
-  function supersede(item,   p1, p2, p, l, id, title) {
-    if (tolower(item) == "none") return
-    p1 = index(item, " → "); p2 = index(item, " -> ")
-    if (p1 == 0 && p2 == 0) { reject("supersedes: malformed line: " item); return }
-    if (p2 == 0 || (p1 > 0 && p1 < p2)) { p = p1; l = length(" → ") } else { p = p2; l = 4 }
-    id = trim(substr(item, 1, p - 1)); title = trim(substr(item, p + l))
-    if (id !~ /^[A-Za-z0-9._-]+$/ || title == "") { reject("supersedes: malformed line: " item); return }
-    print id "\t" title >> (dir "/supersedes.txt")
-  }
-  function addkey(title, k) { k = stripr(k); if (k == "" || tolower(k) == "none") return; nk++; print title "\t" k >> (dir "/work.txt") }
-  { sub(/\r$/, "") }
-  /^(owners|amended|work|unchanged|supersedes):/ {
-    field = $0; sub(/:.*/, "", field)
-    rest = $0; sub(/^[a-z]+:[ \t]*/, "", rest); rest = trim(rest)
-    if (field == "amended" && rest != "" && tolower(rest) != "none" && secsplit(rest, "amended")) print spec "\t" sec >> (dir "/amended.txt")
-    next
-  }
-  /^[A-Za-z][A-Za-z_-]*:/ { field = ""; next }
-  /^[ \t]*- / && field != "" {
-    item = $0; sub(/^[ \t]*- /, "", item); item = trim(item)
-    if (field == "owners") owner(item)
-    else if (field == "work") work(item)
-    else if (field == "supersedes") supersede(item)
-    else if (field == "amended") { if (secsplit(item, "amended")) print spec "\t" sec >> (dir "/amended.txt") }
-  }
-' "$amend"
-for f in owners.txt amended.txt work.txt supersedes.txt rejects.parse; do [ -f "$tmp/$f" ] || : > "$tmp/$f"; done
 
 spec_index() { # a spec as written in the record -> index into specs[], or empty
   local want=${1#./} j=0 sp
@@ -238,7 +269,7 @@ awk -F'\t' -v loop="$loop" -v dir="$tmp" '
     for (i = 1; i <= nw; i++) if (okind[oorder[i]] == "recovery" && !reviewstate(oorder[i])) reject("recovery: not a review-state key: " oorder[i])
     for (i = 1; i <= no; i++) {
       k = order[i]
-      if (!(k in okind) || okind[k] == "disputed" || okind[k] == "recovery" || (k in covered)) continue
+      if (!(k in okind) || okind[k] == "disputed" || okind[k] == "recovery" || okind[k] == "outside" || (k in covered)) continue
       if (loop == "design" && okind[k] == "owner" && ((ospec[k] SUBSEP osec[k]) in amended)) continue
       reject("reverse: open item not covered by a work: line: " k)
     }
@@ -372,4 +403,5 @@ fi
 
 cat "$tmp/rejects.parse" "$rejects" > "$tmp/all"
 if [ -s "$tmp/all" ]; then cat "$tmp/all"; exit 3; fi
+awk -F'\t' '$2 == "outside" { print "outside: " $1 ": " $4 }' "$tmp/owners.txt"
 echo ok

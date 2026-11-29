@@ -1,0 +1,4 @@
+r1 [Blocking] spec §4 Error handling
+r1 [Nit] spec §3 Output format
+r2 [Blocking] spec §4 Error handling
+r2 [Should-fix] spec §5 Large tables

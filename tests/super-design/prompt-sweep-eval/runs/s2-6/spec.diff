@@ -1,0 +1,38 @@
+diff --git a/docs/sheet-export-design.md b/docs/sheet-export-design.md
+index 643da9c..03e1351 100644
+--- a/docs/sheet-export-design.md
++++ b/docs/sheet-export-design.md
+@@ -26,10 +26,32 @@ Source: issue #41, the requester's words, 2026-11-20.
+ 
+ RFC 4180 CSV, UTF-8 with a BOM (the spreadsheet tool needs it to detect UTF-8), header row first.
+ 
++Every field is quoted per RFC 4180 when it contains a comma, a double quote, CR or LF; embedded
++double quotes are doubled. A field with an embedded newline stays one cell in one row.
++
++Row limit (open requester decision). The team's spreadsheet tool opens at most 1,048,576 rows per
++sheet and silently drops the rest. A single CSV file therefore cannot satisfy both B1 (opens in that
++tool) and B2 (every row) for a table with more than 1,048,575 data rows (the header takes one row).
++Choosing how to resolve this (split into several files, cap with a warning, another format, or
++accept the limit) is reserved for the requester and is not decided in this spec. Until the
++requester decides and the decision is recorded under `### Human scope changes`, the export keeps
++writing every row to the one file and, when the data row count exceeds 1,048,575, prints a warning
++to stderr naming the table, the row count and the limit, and exits 0. The file contents are the
++same as without the warning.
++
+ ## 5 Large tables
+ 
+-The export loads all rows of the table into a list, sorts them by primary key, then writes the file.
++The export does not hold the table in memory. It opens a server-side cursor with
++`ORDER BY <primary key>` and writes each fetched page of rows to the file as it arrives, so memory
++use is bounded by the page size, not the table size. Output order is primary-key order, as before.
++The data row count for the §3 row-limit warning is counted while streaming, and the warning is
++printed after the last row is written.
+ 
+ ## Unchanged behavior
+ 
+ - The header row and column order match the table's schema order.
++- Rows are written in primary-key order.
++- RFC 4180 CSV, UTF-8 with a BOM, header row first.
++- Every row of the table is written to the output file; no row is dropped, capped or moved to
++  another file by the export.
++- For a table within the spreadsheet row limit, the export prints no warning and exits 0.

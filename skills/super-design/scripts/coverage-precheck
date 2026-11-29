@@ -13,8 +13,11 @@
 #
 # Usage: bash coverage-precheck [--from DUMP_FILE] ROOT_EPIC_ID LEDGER_FILE
 #   --from reads a saved `bd list --label sp:ROOT_EPIC_ID --all --json --limit 0` dump instead of
-#   running bd. LEDGER_FILE may not exist yet (round 1): then nothing is excluded. Ledger lines are
-#   `<ledger-id> · r<N> · <TYPE> · <subject> · <disposition> — <one line>`.
+#   running bd. LEDGER_FILE may not exist yet (round 1): then nothing is excluded. This header is the
+#   coverage ledger's grammar source. Coverage rounds append
+#   `<ledger-id> · r<N> · <TYPE> · <subject> · <disposition> — <one line>`; the parallelism pass
+#   appends `<ledger-id> · graph · GRAPH-EDGE · <dependent> <- <blocker> · <disposition> — <one line>`,
+#   so field 2 is a round or `graph`. This script reads only fields 3 (TYPE) and 4 (subject).
 # Output, one fact per line, then a summary line:
 #   flag-sweep: <id> <flag>
 #   unstated: <dependent> <- <blocker>

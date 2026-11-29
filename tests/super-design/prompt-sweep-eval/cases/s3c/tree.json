@@ -1,0 +1,5 @@
+[
+  {"id": "lm", "title": "Export row limit", "issue_type": "epic", "status": "open", "labels": ["sp:lm"], "description": "Root epic: a --limit flag for tool export."},
+  {"id": "lm.1", "title": "Seam contract: exporter backend interface", "issue_type": "task", "status": "open", "parent": "lm", "labels": ["sp:lm"], "description": "Introduce an Exporter interface (open, write_row, close) with CsvExporter as its one implementation, so future output formats can plug in.\nowns: exporter interface\n- [ ] tool/exporter.py defines Exporter and CsvExporter\n- [ ] the existing CSV export goes through CsvExporter with identical output"},
+  {"id": "lm.2", "title": "Add --limit to tool export", "issue_type": "task", "status": "open", "parent": "lm", "labels": ["sp:lm"], "dependencies": [{"depends_on_id": "lm.1", "type": "blocks"}], "description": "Parse --limit N and stop after N data rows.\nblocked-by lm.1: consumes boundary contract\nconsumes: exporter interface\nboundary contract: lm.1\n- [ ] `--limit 3` writes the header and 3 rows\n- [ ] without --limit the output is byte-identical to before\n- [ ] `--limit 0` and `--limit -1` are rejected with a usage error"}
+]

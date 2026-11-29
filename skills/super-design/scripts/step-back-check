@@ -3,6 +3,11 @@
 # phase 5 and super-design's Adversarial Review Loop) use it.
 #
 #   step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE]
+#                   [--allow-trigger-dispute] [--check-clusters]
+#
+# The two flags turn on checks a caller has a route for: super-design's design loop passes both.
+# A caller that does not pass them keeps the earlier behaviour (a dispute is not accepted, and
+# clusters: is not validated), so a loop without a dispute park cannot skip a mandated redesign.
 #
 # STEP_BACK_FILE: the step-back output, in step-back-prompt.md's fields. KEYS_FILE: the
 # pre-dissolution key set, every round's confirmed finding keys so far, one `[SEV] <location>` per
@@ -17,7 +22,8 @@
 #              `defect-type` (defined only in step-back-prompt.md; add a new semantic trigger to
 #              SEMANTIC below). Every other name is mechanical.
 #              With --ledger: `local` is rejected while the ledger's triggers: line names a mechanical
-#              trigger; `redesign` is rejected with `triggers: none`; a cited mechanical trigger the
+#              trigger, unless --allow-trigger-dispute is given and the record carries a
+#              `trigger-dispute:` that is not empty or `none` (the caller parks the dispute for a human); `redesign` is rejected with `triggers: none`; a cited mechanical trigger the
 #              ledger does not list is rejected; a missing triggers: field is rejected. Without
 #              --ledger the triggers: field is not required (callers mid-upgrade) and the
 #              ledger-dependent checks do not run. Both triggers: lines are parsed by the same
@@ -30,19 +36,25 @@
 #              `, rN [`), so keys may contain `, ` or `; `; `none` or an empty value lists no keys.
 #              Both fields are redesign-only: a record with any other decision (`patch` counts as
 #              `local`) that lists keys in either is rejected.
+#   clusters:  with --check-clusters: `none` (or empty) inline, then one `- <id>: <members> | rule: <rule>` line per cluster
+#              (the grammar super-auto's scope-dispositions reads). Rejected: inline cluster content on
+#              the `clusters:` line, a cluster line without `| rule:` and a rule, a member without its
+#              `rN ` prefix, and a member key not in KEYS_FILE.
 #
 # Prints `ok`, or one `reject: <reason>` line per problem. Pure bash and awk: needs no jq, so it
 # never prints JQ_UNAVAILABLE.
 # Exit 0 ok, 3 rejected, 2 bad input (including an unreadable ledger or one without a triggers: line).
 set -euo pipefail
 
-usage() { echo "usage: step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE]" >&2; exit 2; }
-stepback='' keys='' ledger=''
+usage() { echo "usage: step-back-check --step-back STEP_BACK_FILE --keys KEYS_FILE [--ledger LEDGER_FILE] [--allow-trigger-dispute] [--check-clusters]" >&2; exit 2; }
+stepback='' keys='' ledger='' allowdispute=0 checkclusters=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --step-back) [ $# -ge 2 ] || usage; stepback=$2; shift 2 ;;
     --keys) [ $# -ge 2 ] || usage; keys=$2; shift 2 ;;
     --ledger) [ $# -ge 2 ] || usage; ledger=$2; shift 2 ;;
+    --allow-trigger-dispute) allowdispute=1; shift ;;
+    --check-clusters) checkclusters=1; shift ;;
     *) usage ;;
   esac
 done
@@ -56,10 +68,10 @@ if [ -n "$ledger" ]; then
     { echo "ledger has no triggers: line: $ledger" >&2; exit 2; }
 fi
 
-awk -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$ledgertriggers" '
+awk -v allowdispute="$allowdispute" -v checkclusters="$checkclusters" -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$ledgertriggers" '
   BEGIN { SEMANTIC = " shared-cause defect-type " }
   function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
-  function value(s) { sub(/^[ \t]*[a-z]+:/, "", s); return trim(s) }
+  function value(s) { sub(/^[ \t]*[a-z][a-z-]*:/, "", s); return trim(s) }
   function reject(r) { rejects[++nr] = "reject: " r }
   function canon(k) { k = trim(k); sub(/^r[0-9]+ /, "", k); return k }
   # The one trigger-line scanner (record and ledger). Fills set[name] and ord[1..n] with the trigger
@@ -96,8 +108,29 @@ awk -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$
     while (match(s, /,[ \t]*(r[0-9]+ )?\[/)) { checkkey(field, substr(s, 1, RSTART - 1)); s = substr(s, RSTART + 1) }
     checkkey(field, s)
   }
+  function checkcluster(l,   id, p, members, rule, m, s) {
+    sub(/^[ \t]*- /, "", l); l = trim(l)
+    p = index(l, ":")
+    id = (p ? trim(substr(l, 1, p - 1)) : "")
+    if (id == "" || !match(l, /\| rule:/)) { reject("clusters: not `- <id>: <members> | rule: <rule>`: " l); return }
+    members = trim(substr(l, p + 1, RSTART - p - 1)); rule = trim(substr(l, RSTART + RLENGTH))
+    if (rule == "") reject("clusters: " id ": empty rule")
+    if (members == "") { reject("clusters: " id ": no members"); return }
+    s = members
+    while (1) {
+      if (match(s, /,[ \t]*(r[0-9]+ )?\[/)) { m = substr(s, 1, RSTART - 1); s = substr(s, RSTART + 1) } else { m = s; s = "" }
+      m = trim(m)
+      if (m !~ /^r[0-9]+ \[/) reject("clusters: " id ": member lacks its rN prefix: \047" m "\047")
+      else checkkey("clusters: " id, m)
+      if (s == "") break
+    }
+  }
   FILENAME == ARGV[1] { k = canon($0); if (k != "") known[k] = 1; next }
   { sub(/\r$/, "") }
+  checkclusters && /^[ \t]*clusters:/ { incl = 1; if (!nokeys(value($0))) reject("clusters: put each cluster on its own `- ` line below clusters:"); next }
+  incl && /^[ \t]*- / { checkcluster($0); next }
+  incl && /^[ \t]*[a-z][a-z-]*:/ { incl = 0 }
+  !hasdispute && /^[ \t]*trigger-dispute:/ { hasdispute = 1; dispute = value($0); if (nokeys(dispute) || !allowdispute) dispute = ""; next }
   !hasdecision && /^[ \t]*decision:/ { hasdecision = 1; decision = value($0); next }
   !hastriggers && /^[ \t]*triggers:/ { hastriggers = 1; triggers = value($0); next }
   !hasscope && /^[ \t]*scope:/ { hasscope = 1; scope = value($0); next }
@@ -117,7 +150,7 @@ awk -v haveledger="$([ -n "$ledger" ] && echo 1 || echo 0)" -v ledgertriggers="$
       if (!hastriggers) reject("triggers: missing")
       else {
         none = (tolower(triggers) == "none")
-        if (decision == "local" && mech != "") reject("decision: local while ledger names mechanical trigger(s): " mech)
+        if (decision == "local" && mech != "" && dispute == "") reject("decision: local while ledger names mechanical trigger(s): " mech (allowdispute ? " (dispute it with trigger-dispute: <evidence>, or redesign)" : ""))
         if (decision == "redesign" && none) reject("triggers: none with decision redesign")
         nc = names(triggers, cnames, corder)
         for (i = 1; i <= nc; i++) {

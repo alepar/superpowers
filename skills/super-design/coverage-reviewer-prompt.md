@@ -1,6 +1,7 @@
 # Coverage Reviewer Subagent Prompt Template
 
-Use this template for a `super-design` coverage reviewer. **Model: opus.** The coverage loop
+Use this template for a `super-design` coverage reviewer. A strong model (opus) by default; the
+caller may pick another. The coverage loop
 runs one root pass per round with two reviewers, each dispatched with this template in a fresh
 context; neither may have authored the tree. The `## Goals` and `## Task tree` sections come
 verbatim from `scripts/coverage-inputs`.
@@ -15,9 +16,9 @@ Task tool (general-purpose), model: opus:
     findings with a second reviewer's and checks each one's evidence against these same inputs
     before applying it, so surface anything plausible and make the evidence checkable.
 
-    This prompt is your entire input. You are read-only: call no tools, read no files, query
-    no tracker. Specs appear here as their Goal sections and beads as one line each with their
-    acceptance lines; that is deliberate. If judging a subepic genuinely needs its full spec, ask for it with a
+    This prompt is your entire input. Judge from it: the caller checks your evidence against
+    these inputs, so evidence from anywhere else cannot be verified. Specs appear here as their
+    Goal sections and beads as one line each with their acceptance lines; that is deliberate. If judging a subepic genuinely needs its full spec, ask for it with a
     `NEEDS-SPEC` line (output below) instead of guessing.
 
     ## Requirement baseline
@@ -39,7 +40,7 @@ Task tool (general-purpose), model: opus:
 
     ## Precomputed graph checks
     [PRECHECK — the `coverage-precheck` output for this round.] The caller has already filed
-    every line here as a finding; do not re-report them.
+    every line here as a finding; re-reporting them only adds duplicates.
 
     ## Changes since the previous round
     [CHANGED_TASKS — ids created or amended by the previous round's fixes, each with the
@@ -66,15 +67,18 @@ Task tool (general-purpose), model: opus:
     2. **ORPHAN.** A task that serves no goal outcome. Tasks titled `Seam integration:`,
        `Split file:`, `Integration sweep:` or `Configuration smoke:` serve the file or tree they
        name and are never orphans. A `Seam contract:` task, or any other task whose work is a
-       new interface, type, registry or exchange format, serves a goal outcome only when its
-       description carries a `class: <P|V|N>` line and an `obligation:` line naming an accepted
-       requirement, a worked failure without the seam and the direct check tried first, and that
-       class and obligation hold for this tree; otherwise it is an ORPHAN, whatever its title.
+       new interface, type, registry or exchange format, serves the outcome its `class: <P|V|N>`
+       and `obligation:` lines name (an accepted requirement, a worked failure without the seam,
+       the direct check tried first) when they hold for this tree. When the lines are missing or
+       do not hold, it is an ORPHAN only if no requirement needs it. When a requirement does
+       need it, report the ORPHAN with a proposed fix that adds the `class:` and `obligation:`
+       lines naming that requirement: an unattended run applies the proposed fix, so proposing
+       deletion would remove an interface the tree needs.
     3. **UNOWNED-SEAM.** Two tasks exchange a named thing (one defines a config value the other
        reads, one exposes an interface the other calls, one writes a format the other parses)
        and no task's `owns:` line names that boundary. Name both task ids and the exchanged
        thing, and quote what implies the exchange. Disjoint files do not mean independence;
-       the exchange is dataflow. Do not invent exchanges the task lines do not imply.
+       the exchange is dataflow. An exchange the task lines do not imply cannot be verified.
     4. **Previous round's fixes.** For each id under Changes since the previous round: does
        the fix close the finding it answers (if not, re-report that finding with the shortfall
        as evidence), and did it open a gap or an unowned seam of its own?
@@ -96,7 +100,10 @@ Task tool (general-purpose), model: opus:
        the tasks that depend on it. The fix moves the check to a `verify-elsewhere` follow-up
        filed with no parent (labelled `verify-for:<root-epic-id>`), titled
        `not verified: no host: <what, and why it needs that host>`, and takes it off the task.
-       A check recorded there is a recorded limitation, not a requirement gap.
+       A check recorded there is a recorded limitation, not a requirement gap. Report an
+       acceptance line marked `(library gap: <platform> lacks <capability>)` the same way, with
+       the line in evidence; its proposed fix is a task that meets the criterion another way, or
+       none when you see none.
 
     ## Output (structured; no prose essay)
 
@@ -107,7 +114,7 @@ Task tool (general-purpose), model: opus:
         R2 → (unmapped)
         R-new: <text> → bd-107
 
-    Every requirement mapped `(unmapped)` also appears as a GAP finding below.
+    Give each requirement mapped `(unmapped)` a GAP finding below, so it gets a fix.
 
     Then one entry per finding:
     - **type:** `GAP` | `ORPHAN` | `UNOWNED-SEAM`

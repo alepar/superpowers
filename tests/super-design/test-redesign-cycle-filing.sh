@@ -169,7 +169,7 @@ seed_sweep() { # add the Integration sweep bead sw-1 (two-line description) on t
 }
 file_beads() { # file_beads LOOP LABEL RECORD: sets $out and $code
   set +e
-  out=$(cd "$TMPROOT" && BD_STATE="$ST" PATH="$BIN:$PATH" ROOT=ep-1 PARENT=ep-1 LABEL="$2" LOOP="$1" AMEND="$F/$3" CONTEXT="flags: I3" bash -c "$block" 2>&1)
+  out=$(cd "$TMPROOT" && BD_STATE="$ST" PATH="$BIN:$PATH" ROOT=ep-1 PARENT=ep-1 LABEL="$2" LOOP="$1" AMEND="$F/$3" CHECK="$S/amend-check" CONTEXT="flags: I3" bash -c "$block" 2>&1)
   code=$?
   set -e
 }

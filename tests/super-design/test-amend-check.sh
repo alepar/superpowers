@@ -72,6 +72,28 @@ case_run cp code comma-pipe-keys.md spec-edit-ok.md
 assert_eq "$out" "ok" "covers: key containing ', ' and key containing ' | ' parsed whole, rN prefix stripped"
 assert_eq "$code" 0 "comma/pipe record exit 0"
 
+echo "amend-check: outside owners"
+case_run out code outside-ok.md spec-edit-ok.md
+assert_eq "$out" "$(printf 'outside: [Blocking] src/a.sh:10: "Goal: retries stay per call"\nok')" "an outside: owner needs no work: line, and ok is preceded by its outside: line"
+case_run oute code outside-empty.md spec-edit-ok.md
+assert_eq "$code" 3 "an outside: owner with no clause: exit 3"
+assert_has "$out" "reject: outside: no clause named:" "the empty outside: clause is named"
+
+echo "amend-check: --emit and --rules"
+set +e
+emitw=$(bash "$S/amend-check" --emit work --amend "$F/emit-design.md"); cw=$?
+emits=$(bash "$S/amend-check" --emit supersedes --amend "$F/emit-design.md"); cs=$?
+rules=$(bash "$S/amend-check" --rules); cr=$?
+bash "$S/amend-check" --emit work --amend "$F/emit-design.md" --loop code >/dev/null 2>&1; cb=$?
+set -e
+assert_eq "$cw:$cs:$cr" "0:0:0" "--emit work, --emit supersedes and --rules exit 0"
+assert_eq "$emitw" "$(printf 'New retry wrapper\towns: retry wrapper; consumes: none | scripts/retry.sh | covers: [Blocking] src/a.sh:10\nBare title only\t')" "--emit work prints title<TAB>rest, the title cut as the check cuts it"
+assert_eq "$emits" "$(printf 'bd-7\tNew retry wrapper\nbd-8\tBare title only')" "--emit supersedes prints id<TAB>title for either arrow"
+assert_eq "$cb" 2 "--emit with check flags is a bad invocation"
+assert_has "$rules" "owners:    - <key> -> owner:" "--rules prints the record grammar"
+assert_has "$rules" "outside   an \`outside:\` owner" "--rules prints the rule list"
+if printf '%s\n' "$rules" | grep -q '^Does not:'; then fail "--rules stops before the Does not: notes"; else pass "--rules stops before the Does not: notes"; fi
+
 echo "amend-check: requirement baseline"
 BASE_SPEC=spec-baseline-base.md case_run bq code req-ok.md spec-baseline-ok.md
 assert_eq "$out" "ok" "a record accounting for the affected row passes"

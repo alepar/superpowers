@@ -1,0 +1,21 @@
+diff --git a/docs/sheet-export-design.md b/docs/sheet-export-design.md
+index 643da9c..77c1b36 100644
+--- a/docs/sheet-export-design.md
++++ b/docs/sheet-export-design.md
+@@ -28,8 +28,15 @@ RFC 4180 CSV, UTF-8 with a BOM (the spreadsheet tool needs it to detect UTF-8),
+ 
+ ## 5 Large tables
+ 
+-The export loads all rows of the table into a list, sorts them by primary key, then writes the file.
++The export never holds the whole table in memory. It reads rows from a server-side cursor whose
++query orders by primary key (`ORDER BY <pk>`), fetching a bounded page at a time (default 10,000
++rows), and writes each page to the CSV as it arrives before fetching the next. Peak memory is one
++page plus the writer's buffer, independent of table size. The database does the ordering; the
++export does no in-memory sort. Row order in the file is primary-key order, as before.
+ 
+ ## Unchanged behavior
+ 
+ - The header row and column order match the table's schema order.
++- Rows appear in primary-key order, and the file holds every row of the table.
++- §3 output format stands: RFC 4180 CSV, UTF-8 with a BOM, header row first; for a given table the
++  file's bytes are the same as the load-and-sort version produced.

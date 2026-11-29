@@ -93,7 +93,7 @@ completion, not a stop.
 8. **Root only, optional:** offer `superpowers:super-roast` on the settled tree; on a confirmed-findings verdict, run the fix + auto-re-roast loop — §Adversarial Review Loop.
 9. **Root only:** the parallelism pass — measure the settled graph and remove the edges that
     needlessly lengthen its longest chain — §Parallelism Pass.
-10. **Root only:** hand off to execution — §Hand-off. A standalone root invocation (when this invocation does not have a caller that owns the hand-off) then invokes `superpowers:upstream-feedback`; throughout the run, append friction events to `<artifact-directory>/friction.md` (or the enclosing run's log when nested) per that skill's format, the moment they happen.
+10. **Root only:** hand off to execution — §Hand-off. A standalone root invocation (when this invocation does not have a caller that owns the hand-off) then invokes `superpowers:upstream-feedback`; throughout the run, append friction events to `<artifact-directory>/friction.md` (or the enclosing run's log when nested) in that skill's format, while they are fresh.
 
 ## Re-entry (this skill can be invoked twice on the same goal)
 
@@ -116,8 +116,8 @@ is done-vs-not: check for the artifact a step would produce before producing it.
 **Resuming a redesign cycle** dispatches only from its record's `state`, never from what looks half-done:
 
 - A round with a `redesign-design-<K>` record (not `aborted — …`) resumes only through that record: the fix list's items 1–2 are not re-run for it, and its findings are not re-filed as per-finding tasks. A `stepBackDesign-round-<N>: redesign — applied: …` line with no record replays in place (the recorded redesign is applied from that line if its spec change is not yet committed) only when the run-state file (standalone, the round summaries) holds no `redesign-design-<K>` record anywhere, meaning the run predates the records. Otherwise the line is not replayed as a patch: re-run the round's Step 1 from item 5 on its saved step-back file (re-check, never re-dispatch).
-- `started`: with an amend file and a spec diff present, re-run `amend-check` on them; exit 0 continues from §Amend Mode's commit step; exit 3 restores the spec files to HEAD (`git checkout HEAD -- <spec paths>`) and re-runs §Amend Mode from its first step; exit 2 is a bad invocation or a git failure: fix it and re-run `amend-check`, never restoring. With no amend file, restore and re-run from the first step.
-- `amend-checked`: first check whether §Amend Mode step 3's commit already landed: `git diff --quiet <lastGood> HEAD -- <spec paths>` exits 1 when the specs at HEAD differ from the record's `lastGood` (the pre-amendment HEAD). Landed: do not re-run `amend-check` (against HEAD it sees an empty diff and rejects, and nothing aborts after the commit); rewrite the state to `specs-committed` and continue at that bullet. Not landed: re-run `amend-check` before committing anything; exit 0 → commit, exit 3 → restore the specs and rewrite the state to `aborted — amend rejected on resume`, then finish the abort as the `aborted — …` bullet does: remove this round's `dissolved@r<N>` lines from `findings-overrides-design.md`, rebuild the ledger and park the `degraded-verdict` `redesign aborted — amend rejected on resume`; exit 2 → fix and re-run, no restore.
+- `started`: with an amend file and a spec diff present, re-run `amend-check` on them; exit 0 continues from §Amend Mode's commit step; exit 3 restores the spec files to HEAD (`git checkout HEAD -- <spec paths>`) and re-runs §Amend Mode from its first step; exit 2 is a bad invocation or a git failure: fix it and re-run `amend-check`, never restoring; an exit 2 that persists after one corrected retry ends as §Amend Mode step 2's `amend-check unavailable` abort. With no amend file, restore and re-run from the first step.
+- `amend-checked`: first check whether §Amend Mode step 3's commit already landed: `git diff --quiet <lastGood> HEAD -- <spec paths>` exits 1 when the specs at HEAD differ from the record's `lastGood` (the pre-amendment HEAD). Landed: do not re-run `amend-check` (against HEAD it sees an empty diff and rejects, and nothing aborts after the commit); rewrite the state to `specs-committed` and continue at that bullet. Not landed: re-run `amend-check` before committing anything; exit 0 → commit, exit 3 → restore the specs and rewrite the state to `aborted — amend rejected on resume`, then finish the abort as the `aborted — …` bullet does: remove this round's `dissolved@r<N>` lines from `findings-overrides-design.md`, rebuild the ledger and park the `degraded-verdict` `redesign aborted — amend rejected on resume`; exit 2 → fix and re-run, no restore; a persisting exit 2 ends as §Amend Mode step 2's `amend-check unavailable` abort.
 - `specs-committed`: file the amend record's `work:` items missing from the beads labelled `sp:redesign-design-<K>`, then wire any filed `Seam contract:` item as §Amend Mode step 4 does.
 - `beads-filed`: write any missing dispute lines, run the coverage-amend round unless its approvals line exists, rewrite the state to `applied`, then run the post-amendment design roast (§Adversarial Review Loop, Redesign cycle).
 - `aborted — …`: the round runs `local`; before it does, finish the abort (the live abort writes this state first and then runs these same steps, so a crash anywhere in them replays here): park the `degraded-verdict` `redesign aborted — <reason>` unless the run-state file's `parked:` list (standalone, the round summaries) already holds it, and remove any `dissolved@r<N>` line for this round's record still in `findings-overrides-design.md` and rebuild the ledger. Both writes are idempotent: with the park present and no such line, nothing is written.
@@ -127,16 +127,15 @@ is done-vs-not: check for the artifact a step would produce before producing it.
 an epic only if it carries its own `sp:` label — the label flip and the commit are the "done"
 markers §Durable State already relies on. Anything half-made gets finished, not adopted.
 
-**An older spec's `## Key abstractions` section is adopted as written history.** No step
-writes one into a spec, syncs one, files owner beads from one, or numbers one as a requirement
-(§Coverage). Leave the root epic's `## Global Constraints` as written, any `key-abstractions
-digest` block included, and treat an existing `owns: <Abstraction>` bead as an ordinary task.
+**An older spec's `## Key abstractions` section, a `key-abstractions digest` block and an
+`owns: <Abstraction>` bead are history from a retired step:** not a requirement source, and nothing
+maintains them; an owner bead is an ordinary task.
 
 ## Root Brainstorm
 
 Root only. Invoke `superpowers:brainstorming` on the goal or raw idea handed to this invocation — no parent spec, no ancestor-goal chain, no sibling specs to hand in, since none exist yet. Brainstorming runs its full process (worktree, mode selection, questions or one-shot reasoning, design doc, self-review) and returns with a written, committed spec. It does **not** offer adversarial review to a caller-invoked run — that offer is this skill's, once, on the settled tree (§Adversarial Review Loop), so a run has exactly one design-mode roast. Take that spec forward into §Decomposition.
 
-**Requirement baseline.** When the caller hands in the human's literal request (and any requirements the human approved before launch), the root spec carries them in a `## Requirement baseline` section after `## Goal`: a `Source:` line saying where and when the human said it; `### Human request`, the words verbatim with every line prefixed `> `; `### Requirements`, one line per approved outcome, `- B<n> · "<the human's words>" · source: <where>`; and `### Human scope changes`, `- none` until a human changes scope. Only words a human said or approved go in, never an agent's gloss or spec text no human approved. Confirm the section is present before §Decomposition; without the handed-in words, the spec has no section and every check below behaves as before. Once committed, only the orchestrator appends to it, and only a row a human actually stated: `- S<n> · YYYY-MM-DD · "<the human's words>" · source: <where> · affects: <B<n>|new>`, in its own commit, while no amendment or fix is in progress. `B` rows are never rewritten. Designer, coverage reviewers, design roast and final reviewers all read this section; it is the standard they judge against.
+**Requirement baseline.** When the caller hands in the human's literal request (and any requirements the human approved before launch), the root spec carries them in a `## Requirement baseline` section after `## Goal`: a `Source:` line saying where and when the human said it; `### Human request`, the words verbatim with every line prefixed `> `; `### Requirements`, one line per approved outcome, `- B<n> · "<the human's words>" · source: <where>`; and `### Human scope changes`, `- none` until a human changes scope. Only words a human said or approved go in, never an agent's gloss or spec text no human approved. Confirm the section is present before §Decomposition; without the handed-in words, the spec has no section and every check below behaves as before. Once committed, only the orchestrator appends to it, and only a row a human actually stated: `- S<n> · YYYY-MM-DD · "<the human's words>" · source: <where> · affects: <B<n>|new>`, in its own commit, made while no amendment or fix has uncommitted spec edits (that commit would sweep them in). `B` rows are never rewritten. Designer, coverage reviewers, design roast and final reviewers all read this section; it is the standard they judge against.
 
 ## The run's root epic
 
@@ -168,13 +167,11 @@ Every leaf's acceptance criteria are a checkable list, one `- [ ]` item per crit
 super-code's planner carries the list verbatim into the task, and each item is what the task
 reviewer checks.
 
-**A deletion bead's acceptance must sweep the whole repo, not just imports.** "grep shows zero
-importers" passes while the deleted path still appears in build/lock/digest/manifest artifacts —
-a codegen manifest, a lockfile, a checksum or approved-source list (measured live: a deleted
-module was a hashed identity input in one manifest and four digest lists, and no bead in the tree
-named the manifest at all). State the acceptance as: search the repo for the path AND its
-basename, source and non-source artifacts alike; every manifest-class hit must be owned by a
-named bead.
+**A deletion bead's acceptance covers every reference to the deleted path, not only importers.**
+"grep shows zero importers" passes while the path still appears in build/lock/digest/manifest
+artifacts — a codegen manifest, a lockfile, a checksum or approved-source list (measured live: a
+deleted module was a hashed identity input in one manifest and four digest lists, and no bead in
+the tree named the manifest at all). Name the bead that owns each such reference.
 
 **An acceptance criterion that depends on another bead's deliverable cites that bead by id.**
 Write it as `… (needs: <bead-id>)` — "the contract validator accepts the output (needs:
@@ -186,13 +183,13 @@ reliably miss this class.
 
 **A spec that enumerates runtime configurations gets a bead that exercises each one, early.**
 Modes, player counts, platforms, feature-flag combinations, a test matrix: if the spec lists
-them, some leaf — titled **`Configuration smoke: <the enumerated configurations>`** — must *run*
+them, some leaf — titled **`Configuration smoke: <the enumerated configurations>`** — *runs*
 each (one decision, one request, one invocation per configuration, its description stating the
-command or entry point for each), and that leaf must not be only the terminal readiness gate:
-release-only defects in unexercised modes otherwise survive every per-bead gate. When one
+command or entry point for each), early in the graph rather than only at the terminal readiness
+gate: release-only defects in unexercised modes otherwise survive every per-bead gate. When one
 existing bead can absorb the exercise without becoming a bottleneck, extend it instead.
 
-**Acceptance holds only checks an agent can run in this run.** A check that needs a person, or a
+**Prefer acceptance this run can prove.** A check that needs a person, or a
 host, device, account or service this run does not have (another operating system, real
 hardware, a live external service, credentials), is a recorded limitation, not acceptance. Keep
 on the task what this host can build and prove (for example, a live check on this platform and a
@@ -203,11 +200,14 @@ It has no `--parent`, no `sp:<root-epic-id>` label and no edges; the run does no
 gate work on it, and the run report lists it under **Not verified in this environment**. Before
 an acceptance line asks for a library capability on every platform (a terminal mode, an input
 API, a file-system call), check what the library offers on each platform the spec targets. Where
-it lacks the capability on a platform, keep the criterion as written and name the gap in the
-task's description so coverage raises it: never rewrite the acceptance to fit a fallback.
+it lacks the capability on a platform, keep the criterion as the spec states it rather than
+quietly narrowing it to a fallback, and mark that acceptance line `(library gap: <platform> lacks
+<capability>)`. Coverage check 6 raises it, so it is settled before execution (§Coverage, the
+fixes by type), not left to an implementer who can only report it.
 
-**Decompose in two explicit steps.** **Step A — split:** carve the spec into minimal
-logically-cohesive chunks per the sizing bar below, ignoring narrative/build order while splitting.
+**Decompose in two steps, split before connect**, so build order does not fuse work that could
+run apart. **Step A — split:** carve the spec into minimal logically-cohesive chunks per the
+sizing bar below, ignoring narrative/build order while splitting.
 **Step B — connect, as a first approximation:** add blocking deps per the edge rules further
 down, sparse by the standing "when in doubt, leave it out" policy. Every `bd dep add` you run
 here is paired with a `blocked-by <blocker-id>: consumes <artifact>` line in the dependent's
@@ -227,7 +227,7 @@ catches only the bottleneck case, so Step A's job is to not fuse work that could
 - **One feature, one subsystem:** a leaf delivers one feature in one subsystem. Tightly coupled
   files (heavy mutual calls or imports) stay in one leaf; splitting them only moves the coupling
   into a seam two implementers must agree on. Siblings that share an interface name it as a
-  contract through the owns:/consumes: lines below, or an admitted seam (below) when the
+  contract through the owns:/consumes: lines below, or a seam contract (below) when the
   interface must exist first.
 - **Executable by one implementer:** super-code's implementer works alone and spawns no
   subagents, so work that needs fresh agents — behavioral probes, skill evals, scenario runs
@@ -238,9 +238,8 @@ catches only the bottleneck case, so Step A's job is to not fuse work that could
   gated off the critical chain (`super-auto` §Gates, final-SHA evidence and base drift), so no
   other bead waits on access the run may never get.
 - **Floor:** execution spends roughly five dispatches of ceremony per bead (brief → implement →
-  review → merge, plus ledger writes), so never split below one coherent
-  reviewable change — a bead whose implementation is smaller than its own ceremony merges into a
-  sibling. Minimal is not tiny.
+  review → merge, plus ledger writes), so a bead smaller than one coherent reviewable change
+  costs more than it delivers: merge it into a sibling. Minimal is not tiny.
 - **Bottleneck rule (fan-out-aware):** size a bead inversely to how many others depend on it. A
   bead that gates others lands **only the unblocking artifact** — polish, tests beyond the
   artifact's own acceptance, and remaining call-site migration move into dependents or a
@@ -263,10 +262,10 @@ paraphrase ("this child is responsible for…") reads as unowned and produces a 
 `UNOWNED-SEAM`. The mandate is scoped, not unconditional: a child that exchanges nothing with
 any sibling omits the declaration entirely — there is no `owns: none` filler to write.
 
-**A new seam is admitted, never assumed.** No new abstraction is the default, and it needs no
-output. A seam here is an interface, type, registry or exchange format that does not exist yet.
-Judge it in Step B, once the edges show which tasks run in parallel. Decomposition adds one only
-when it falls in one of three classes:
+**Add a new seam when the tree needs one, and record why.** No new abstraction is the default,
+and it needs no output. A seam here is an interface, type, registry or exchange format that does
+not exist yet. Judge it in Step B, once the edges show which tasks run in parallel. Three cases
+warrant one:
 
 - **P, parallel boundary:** two tasks this decomposition leaves free to run in parallel exchange
   it (a type, a function, a file or wire format), and, built independently, they could choose
@@ -278,37 +277,37 @@ when it falls in one of three classes:
   existing call sites this change touches already branch on the same kind. Name both
   implementations or list the call sites.
 
-and only with its obligation stated: the accepted requirement it protects (a baseline row or a
-requirement of this spec), a worked failure without it under supported conditions, and the
-direct check tried first (the plainest way to meet and check that requirement without the
-seam) with why it falls short. A layer, a pattern, a single-implementation
-interface or a likely future change is not a seam; the implementer decides those.
+Record its obligation: the accepted requirement it protects (a baseline row or a requirement of
+this spec), a worked failure without it under supported conditions, and the direct check tried
+first (the plainest way to meet and check that requirement without the seam) with why it falls
+short. Coverage reads these lines to tell a needed seam from scope creep. A layer, a pattern, a
+single-implementation interface or a likely future change is usually not a seam; the
+implementer decides those.
 
-Each admitted seam is one `Seam contract: <boundary>` bead, adopted when one for the boundary
+Each seam is one `Seam contract: <boundary>` bead, adopted when one for the boundary
 already exists: compilable boundary signatures with inert stubs, and one contract test stating
 what consumers rely on. Its description carries `class: <P|V|N>` and
 `obligation: requirement <id> · failure <the worked scenario> · direct check <what was tried>`.
 It lands before its consumers: each consumer gets `bd dep add <consumer> <contract>`, the line
 `blocked-by <contract-id>: consumes boundary contract` and the line
-`boundary contract: <contract-id>`, and keeps its `owns:` and `consumes:` lines. It gets no
-`Seam integration:` bead; the root integration sweep crosses it. Every other route that would
-create a new seam contract (an edge justified by a question, a file not to split, §Coverage's
-`UNOWNED-SEAM` fix) applies this same test, class and full obligation alike. A question or a
-shared file does not pass it by itself. When the test fails, the route's own disposition
-applies: decide the boundary in the spec, or give it to one owner bead whose `owns:` line names
-it, with `consumes:` lines on the beads that use it.
+`boundary contract: <contract-id>`, and keeps its `owns:` and `consumes:` lines. It needs no
+`Seam integration:` bead: the root integration sweep crosses it. The other routes to a seam
+contract (an edge justified by a question, a file not to split, §Coverage's `UNOWNED-SEAM` fix)
+judge it by these same cases and record the same class and obligation; a question or a shared
+file alone does not warrant one. When no case fits, the route's own disposition applies: decide
+the boundary in the spec, or give it to one owner bead whose `owns:` line names it, with
+`consumes:` lines on the beads that use it.
 
 **The tree stops at merge-ready.** Decompose only work that is finished when the code is written,
-reviewed, and merged. Operational follow-on — activating something in production, running a live
-campaign, monitoring a rollout, operating a system through a target — is **not** part of this tree,
-even when the goal implies it: an execution run ends at the merge, so a tree containing such tasks
+reviewed, and merged. Leave operational follow-on — activating something in production, running a live
+campaign, monitoring a rollout, operating a system through a target — out of this tree, even when
+the goal implies it: an execution run ends at the merge, so a tree containing such tasks
 can never drain, and its epic can never close. When the goal reaches past the merge, say so in the
 spec's own follow-on section and leave those tasks out of the tree, or file them as a sibling epic
 this run does not own.
 
-**Blocking deps encode genuine blocking, not narrative order.** Add an edge only when the dependent
-task literally cannot start until the other finishes — its interface, schema, or file must exist
-first. Do not encode the order you happened to describe things in: a decomposer narrating a build
+**Blocking deps encode genuine blocking, not narrative order.** Add an edge when the dependent
+consumes something the blocker lands — its interface, schema, or file must exist first. Do not encode the order you happened to describe things in: a decomposer narrating a build
 order writes a linear chain by reflex, and a chain of N tasks is N sequential execution rounds no
 matter how disjoint their files are. Execution dispatches every ready task at once, so each
 unnecessary edge is a round of parallelism deleted at design time, invisibly — `super-code` cannot
@@ -321,9 +320,9 @@ audits them — §Parallelism Pass):
 
 - **Name the consumed artifact or drop the edge.** Every edge is justified by a specific artifact
   — an interface, schema, file, or recorded decision — that the dependent consumes and the blocker
-  lands. "Depends on that area being done" is narrative. If you cannot name the artifact AND the
-  bead that produces it, there is no edge.
-- **Point the edge at the artifact's earliest producer** — never at the other sub-epic's most
+  lands. "Depends on that area being done" is narrative. An edge whose artifact and producing
+  bead you cannot name usually goes.
+- **Point the edge at the artifact's earliest producer**, not at the other sub-epic's most
   prominent bead. A cross-sub-epic edge aimed at the headline bead when the needed artifact lands
   three beads earlier gates everything behind work the dependent never consumes.
 - **One sibling owns each cross-sub-epic integration** (the same ownership principle as seam
@@ -333,8 +332,8 @@ audits them — §Parallelism Pass):
 - **An edge you justify with a question instead of an artifact is a seam, not a dependency.**
   Chaining two tasks because nobody has decided which of them owns a piece of data does not answer
   the question — it hands the decision, implicitly, to whichever implementer runs first. Decide it
-  in the spec or give it to one owner, or, when the boundary passes the seam admission test
-  above, extract it as a seam contract and let both tasks run in parallel against it.
+  in the spec or give it to one owner, or, when one of the seam cases above fits the boundary,
+  extract it as a seam contract and let both tasks run in parallel against it.
 - **Prefer leaf-level edges over epic-level edges.** An epic→epic edge claims every leaf under
   the dependent needs ALL of the blocking epic — and it is invisible to `bd ready` readers of the
   leaf graph, so nothing downstream re-audits it (measured live: one such edge idled a leaf whose
@@ -375,8 +374,8 @@ regardless of what the graph permits — declared-file overlap inside an intende
 means the file should be split or assigned to a single bead. Decide which here, because
 §Parallelism Pass only proposes splits and never applies them:
 
-- **Split it** when 3 or more leaves meant to run in parallel declare the same file and each edits
-  a separate concern in it (its own functions, section or sub-module). Module roots and wiring
+- **Split it** when several leaves meant to run in parallel (three or more is the usual mark)
+  declare the same file and each edits a separate concern in it (its own functions, section or sub-module). Module roots and wiring
   files are the usual case: `mod.rs`, `ports.rs`, `app.rs`, a CLI dispatch. Create one leaf
   **`Split file: <path>`** with the standard flag triple. It is a move-only, behavior-preserving
   split along those concerns: code moves to new files, re-exports keep every caller compiling,
@@ -384,11 +383,11 @@ means the file should be split or assigned to a single bead. Decide which here, 
   Add an edge from each of those leaves onto it (`bd dep add <leaf> <split>`, with
   `blocked-by <split-id>: consumes file split`), and point their files-touched hints at the new
   files.
-- **Don't split** when the leaves change the same logic in the file. That is a semantic conflict
-  a split cannot remove: give the logic to one owner bead the others depend on, or, when the
-  seam admission test above passes, a `Seam contract:` bead. Don't split an append-only registry
-  either (a module list, a route table, a variant enum): give its lines to one owner bead, or to
-  an admitted seam contract, which can declare every entry up front.
+- **A split does not help** when the leaves change the same logic in the file: that is a
+  semantic conflict a split cannot remove. Give the logic to one owner bead the others depend on,
+  or, when a seam case above fits, a `Seam contract:` bead. An append-only registry (a module
+  list, a route table, a variant enum) is the same: give its lines to one owner bead, or to a
+  seam contract, which can declare every entry up front.
 
 §Parallelism Pass measures what remains on the settled tree and removes what it safely can; at
 decomposition, aim to need it little.
@@ -403,11 +402,11 @@ Dispatch `./promotion-reviewer-prompt.md` fresh-context (it must not have author
 Sanity-check the verdicts; you may overrule them. A `SPLIT` verdict is handled like a
 decomposition `ISSUES`: apply it — shrink the flagged bead to its named unblocking artifact and
 move the remainder into a dependent or a non-gating sibling that depends on it, then re-point the
-bead's dependents (§Splitting a Bead below — the checklist, not optional) — or overrule it by
+bead's dependents (§Splitting a Bead below) — or overrule it by
 flagging the task `sp:demoted-by-session` with the reason — the flag marks any session override of
 the fresh reviewer, a SPLIT overrule included (the name predates `SPLIT`); this is what makes the
 override visible to coverage's flag sweep and prevents a resumed run from re-applying a split the
-session rejected. **Overruling a `PROMOTE` back to `LEAF` must be recorded on the task** — flag `sp:demoted-by-session` plus the reason — so coverage and the human can see where session judgment overrode the fresh reviewer. Fix any `ISSUES` in the decomposition verdict before applying any promotion.
+session rejected. **Overruling a `PROMOTE` back to `LEAF` must be recorded on the task** — flag `sp:demoted-by-session` plus the reason — so coverage and the human can see where session judgment overrode the fresh reviewer. Settle any `ISSUES` in the decomposition verdict before applying promotions, so they apply to the final child list.
 
 ## Splitting a Bead
 
@@ -415,14 +414,12 @@ Every split — a `SPLIT` verdict, a coverage-accepted restructuring, a session 
 scope out of one bead into another, and the graph hides the damage: the tree stays acyclic and
 every bead still *looks* correctly blocked, so a dependent left pointing at the wrong fragment
 surfaces nowhere (measured live: three dependents stayed blocked on a split bead's residual
-two-paragraph scope; re-pointing one moved the critical path 15 → 11 rounds). A split is not done
-until its dependents are re-pointed:
+two-paragraph scope; re-pointing one moved the critical path 15 → 11 rounds). So a split also
+re-points its dependents:
 
-1. **Enumerate the original bead's dependents** — every bead whose blocking deps list its id,
-   read from the bulk dump (`bd list --json`), not per-bead `bd show`.
+1. **Enumerate the original bead's dependents** — every bead whose blocking deps list its id.
 2. **For each dependent, name which fragment it now depends on** — the artifact it consumes
-   (the edge rules above) decides; "unchanged" is an explicit answer you record, never the
-   default you fall into.
+   (the edge rules above) decides, and "unchanged" is one possible answer.
 3. **Apply the re-points** (`bd dep remove <dependent> <original>`, `bd dep add <dependent>
    <fragment>`) for every dependent whose answer wasn't "unchanged", updating that dependent's
    `blocked-by <blocker-id>: consumes <artifact>` line (§Decomposition) to name the fragment
@@ -497,9 +494,9 @@ its bead id — fix the header (§Conventions). If the script prints a line star
 `JQ_UNAVAILABLE:`, follow its instruction and produce the same output format; this holds for
 every script below.
 
-**Canonical requirement list.** Before dispatch, the orchestrator — not any reviewer — derives
-the canonical requirement list: decompose the `## Requirement baseline` rows first (each R cites
-its B-id), then the root `## Goal` and root spec, into one observable outcome per requirement, numbered R1…Rn, and pass the same list to both reviewers. A legacy `## Key abstractions` section (§Re-entry) supplies no requirement. **R-ids are
+**Canonical requirement list.** Before dispatch, the orchestrator derives one canonical
+requirement list, so the two reviewers' mappings compare: decompose the `## Requirement baseline` rows first (each R cites
+its B-id), then the root `## Goal` and root spec, into one observable outcome per requirement, numbered R1…Rn, and pass the same list to both reviewers. **R-ids are
 stable across rounds and resumes:** round 1 writes them into the run-state file's
 `coverage-round-1` record (no run-state file: the coverage ledger's round-1 header), with
 ` · specsAt <sha>`: HEAD captured when round 1 dispatches, before any round-1 fix; round 2 (or
@@ -512,8 +509,9 @@ review to the artifact directory (`coverage-round-<N>-requirements.md`,
 goes into the round summary and the `coverage-round-<N>` record; its `r-new:` lines are the
 proposals to append; a `no-block:` line means that review is not valid.
 
-**Mechanical checks run before dispatch, once per round.** Run `bash
-<base>/scripts/coverage-precheck --from <dump> <root-epic-id> <coverage ledger>`. Every line it
+**Mechanical checks.** Each round, before dispatch (its output goes into the reviewers'
+prompt), run `bash <base>/scripts/coverage-precheck --from <dump> <root-epic-id> <coverage
+ledger>`. Every line it
 prints other than `citation: … blocker` and the summary is a finding you file yourself, already
 verified, with the line's kind as its type: `flag-sweep` (a flagged task the ledger has not
 disposed — promote and design it, keep it as a leaf with a rationale, or split it), `unstated`
@@ -521,8 +519,8 @@ disposed — promote and design it, keep it as a leaf with a rationale, or split
 `dependent|unwired|unknown` (fixed below; `unknown` means the cited id is not in the tree —
 correct the citation). Pass the output to both reviewers as `## Precomputed graph checks`.
 
-**Dispatch.** Two reviewers (`./coverage-reviewer-prompt.md`, fresh context, model opus,
-dispatched concurrently), each given the same assembled inputs. Findings are unioned and
+**Dispatch.** Two reviewers (`./coverage-reviewer-prompt.md`; fresh context and a strong model
+by default, dispatched in parallel), each given the same assembled inputs. Findings are unioned and
 deduped before disposition — union, not majority: a miss costs more than a false positive, and
 the verify step below removes false positives. A round with fewer than two valid reviews is
 marked **degraded** in the round summary, never silently accepted.
@@ -532,7 +530,7 @@ lines. Re-dispatch that one reviewer once, inside the same round, with each name
 spec appended under `## Full spec: <id>`; the re-run's output replaces the original review. A
 `NEEDS-SPEC` in the re-run is noted in the round summary and not honored again.
 
-**Ledger:** every disposed finding — applied, rejected, escalated, and flag-sweep — is appended to the coverage ledger in the artifact directory (§Artifact Location) and committed, one line each: `<ledger-id> · r<N> · <TYPE> · <subject> · <disposition> — <one line>` (the precheck skips a flagged task that has an entry with TYPE `flag-sweep` and the task id as its subject). Pass its contents to both reviewers.
+**Ledger:** every disposed finding — applied, rejected, escalated, and flag-sweep — is appended to the coverage ledger in the artifact directory (§Artifact Location) and committed, one line each: `<ledger-id> · r<N> · <TYPE> · <subject> · <disposition> — <one line>` (`scripts/coverage-precheck`'s header is the grammar source, the §Parallelism Pass line shape included; the precheck skips a flagged task that has an entry with TYPE `flag-sweep` and the task id as its subject). Pass its contents to both reviewers.
 
 **Findings file.** After a round's union and dedupe (precheck findings included), write `coverage-findings-round-<N>.md` to the artifact directory, one deduped finding per line: `<TYPE> · <subject> · <one line>`. The subject is the finding's identity: the task id; `<dependent><-<blocker>` for an edge; the boundary name for a seam; the R-id for a `GAP` that has one, else the goal element in a few words. Choosing the subject is the judgment; the comparison below is mechanical.
 
@@ -543,9 +541,9 @@ the loop ends: **there is no round 3, and round 2's own fixes are never re-revie
 the priced cost of a fixed cap, and the root integration sweep below absorbs it. **Declined: a
 round 3 when round 2 widens** (divergence observation below). The cap stays at two rounds: the
 design roast that follows (§Adversarial Review Loop (root only)) reviews the settled tree, round
-2's fixes included, so it covers that ground. **Round 2
-dispatches only once every round-1 fix is fully applied** — a new-subepic `GAP`'s nested subtree
-included, which means waiting for that subtree to finish designing. An amend's
+2's fixes included, so it covers that ground. **Dispatch
+round 2 after every round-1 fix is applied**, or it reviews a half-changed tree: a new-subepic
+`GAP`'s nested subtree included, which means waiting for that subtree to finish designing. An amend's
 `coverage-amend-<loop>-<K>` round (§Amend Mode) runs outside this two-round cap.
 
 **The changed-since input.** Round 1's fixes are applied with no human in the path, and round 2
@@ -569,8 +567,7 @@ given: the ids it cites resolve in the task tree or the requirement baseline, th
 entry already covers it (a `ledger:`-tagged finding with no new evidence is a duplicate: drop it
 without a new entry). A finding whose evidence does not hold is **rejected to the ledger with
 the one-line reason**, never applied and never escalated. This is a check against the assembled
-inputs, not a re-review: do not go read the repo to adjudicate one, and never reject a finding
-for being expensive to fix.
+inputs the reviewers judged from, not a re-review; fix cost is not grounds to reject a finding.
 
 **Splits and promotions apply without confirmation, in every mode.** A verified finding whose fix
 splits a bead or promotes work into a new subepic is applied as the reviewer recommended — no
@@ -578,7 +575,7 @@ human confirmation, interactive runs included — recorded in the coverage ledge
 run-state record, and named in the round summary. A new subepic is created → promoted → nested
 brainstorm in the run's design mode (Mode B when unattended) → its own super-design subtree
 (tripwire stays armed). If the recommendation is ambiguous, take the reviewer's stated preference;
-if it states none, keep the tree as-is and record that.
+if it states none, take the option the goal favours or keep the tree as-is, and record why.
 
 **Escalations, and only in an interactive run.** A run is interactive iff its design mode is A
 **and** it was not told the run is autonomous (§Inputs). The escalations are an `ORPHAN`:
@@ -592,7 +589,9 @@ above. A verified `GAP` whose subject is a baseline row is fixed only by a task 
 outcome on a production path without widening a grant, inventing evidence or weakening a safety
 property a review confirmed; never by editing the baseline or narrowing a task. When no such task
 exists, park it as a `degraded-verdict` `requirement unmet — <row id>: <reason>` (unattended) or
-ask the human (interactive), so it reaches the hand-back. Any verified finding whose fix splits or shrinks an existing bead — moving scope out of it
+ask the human (interactive), so it reaches the hand-back. A verified `GAP` on a `(library gap:
+…)` acceptance line is fixed by a task that meets the criterion another way; when none exists,
+it parks or asks the same way, as `requirement unmet — <task id>: library gap <platform>`. Any verified finding whose fix splits or shrinks an existing bead — moving scope out of it
 — follows §Splitting a Bead, dependents re-pointed included. Precheck `citation` `dependent` or
 `unwired`: restate the criterion in terms of an artifact that exists when the task completes
 (`bd update <id> --description` with the full amended text, keeping or adding the `(needs: <id>)`
@@ -601,15 +600,15 @@ genuinely precedes the task; for `unwired`, add the missing edge (`bd dep add <t
 and, in the same `bd update --description`, the `blocked-by <cited>: consumes <artifact>` line.
 Verified `UNOWNED-SEAM`: **before creating either bead, check whether a `Seam contract:` /
 `Seam integration:` bead for this boundary already exists — including via a replayed disposition
-from the run-state file — and adopt it instead of duplicating it and its edges.** Otherwise apply
-§Decomposition's seam admission test to the boundary. When it fails, fix the ownership instead:
+from the run-state file — and adopt it instead of duplicating it and its edges.** Otherwise judge
+the boundary by §Decomposition's seam cases. When none fits, fix the ownership instead:
 add the `owns:` line to the one bead that defines the boundary and `consumes:` lines to the beads
 that use it (wholesale `bd update --description`), deciding any open detail in the spec; no new
-bead. When it passes, create **two leaf tasks** with the standard flag triple, and wire the tree:
+bead. When one fits, create **two leaf tasks** with the standard flag triple, and wire the tree:
 
-- **`Seam contract: <boundary>`** — delivers **compilable boundary code**, not prose: the interface/types/signatures, the schema fields, and the wiring itself plumbed end-to-end as stubs or defaults (the value must flow even if inert-by-default). Its description carries `class:` and the full obligation, as §Decomposition's admission test requires. Acceptance: compiles, suite green, wiring present. Add a dependency edge from **every participant onto the contract bead** (`bd dep add <participant> <contract>`) — a genuine blocking edge by §Decomposition's own rule (the interface must exist first), not narrative order — and write `blocked-by <contract-id>: consumes boundary contract` into each participant's description (the fixed artifact token for this edge kind; see "Every blocking edge is paired with a reason line" above). Its files-touched hint deliberately spans both sides of the seam; execution merges it before its dependents by construction, so the overlap is expected.
+- **`Seam contract: <boundary>`** — delivers compilable boundary code, so consumers build against it: the interface/types/signatures, the schema fields, and the wiring itself plumbed end-to-end as stubs or defaults (inert by default, but the value flows). Its description carries `class:` and the full obligation, as §Decomposition records them. Acceptance: compiles, suite green, wiring present. Add a dependency edge from **every participant onto the contract bead** (`bd dep add <participant> <contract>`) — a genuine blocking edge by §Decomposition's own rule (the interface must exist first), not narrative order — and write `blocked-by <contract-id>: consumes boundary contract` into each participant's description (the fixed artifact token for this edge kind; see "Every blocking edge is paired with a reason line" above). Its files-touched hint deliberately spans both sides of the seam; execution merges it before its dependents by construction, so the overlap is expected.
 - **`Seam integration: <boundary>`** — depends on that seam's participants only (`bd dep add <integration> <participant>` for each), with `blocked-by <participant-id>: consumes <that participant's owned boundary>` written into the integration bead's own description for each one. Delivers: verify the wiring end-to-end, write integration test(s) crossing the seam, see them pass. Small fixes inline; anything larger goes through execution's normal blocker path.
-- Append one line to **each participant's** bead description: `boundary contract: <contract-bead-id>`. **`bd update --description` replaces the description wholesale — there is no `--append-description`.** First `bd show <participant>` to read the current description, then re-send the full existing text with the pointer line appended; sending only the pointer line destroys the `owns:`/`consumes:` declarations the coverage reviewers and execution briefs depend on. The pointer flows into execution briefs through the planner with zero execution-side changes.
+- Append one line to **each participant's** bead description: `boundary contract: <contract-bead-id>`. **`bd update --description` replaces the description wholesale — there is no `--append-description`**: sending only the pointer line destroys the `owns:`/`consumes:` declarations the coverage reviewers and execution briefs depend on. The pointer flows into execution briefs through the planner with zero execution-side changes.
 
 **Recall floor & fallback net:** if a round stays degraded or otherwise can't be trusted, downgrade coverage to **advisory** and make the gate a **mandatory human read-through of the goal against the full task tree** — disclose this in the round summary, never silently. In a non-interactive run (above) there is no one to read it through: record the downgrade as a parked qualifier and hand it back verbatim, the way a degraded roast verdict is parked.
 
@@ -627,10 +626,9 @@ parameters, and interfaces; fix small gaps inline, file blockers for big ones. U
 execution Finish-phase review (report-only), this bead *implements* what it finds — it is the
 unknown-unknowns net for seams the reviewers missed, and it occupies the terminal join position
 that serializes anyway. The join cost is inherent, not a defect: a quarantined leaf leaves the
-sweep unready, and that surfaces through execution's normal blocker reporting, by design. **The
-exclusion below is for post-hand-off fix beads only** — e.g. `super-auto`'s phase-5 fix loop,
-filed after this tree has already handed off to execution — those do not get edges onto it; the
-roast covers that ground. Design-time fix tasks that §Adversarial Review Loop creates *after* the
+sweep unready, and that surfaces through execution's normal blocker reporting, by design. Post-hand-off
+fix beads — e.g. `super-auto`'s phase-5 fix loop, filed after this tree has already handed off to
+execution — need no edge onto it; the roast covers that ground. Design-time fix tasks that §Adversarial Review Loop creates *after* the
 sweep bead already exists are the opposite case: they **are** wired under it (§Adversarial Review
 Loop step 1), so the sweep still runs last.
 
@@ -648,8 +646,8 @@ Inputs table: the artifact-directory override as its report-location override (s
 beside the specs it is about), **the iteration number from the round count** (without it a later
 round's report overwrites an earlier one's file), **`autonomous` when the run is unattended**
 (§Unattended Runs; without it super-roast pauses for a human at its loop exits), and on rounds ≥2 the prior
-report. Each report recorded and passed on is the round's report path from super-roast's write step (accepted repair, else original). The report file is the only cross-iteration state. **Three of its sections drive this loop — reading only
-`## Confirmed findings` silently discards the two that most need a human:**
+report. Each report recorded and passed on is the round's report path from super-roast's write step (accepted repair, else original). The report file is the only cross-iteration state. **Four of its sections drive this loop — reading only
+`## Confirmed findings` silently discards the three that most need a human:**
 
 | Report section | What this loop does with it |
 |---|---|
@@ -686,19 +684,23 @@ it empty when absent), and the amend record `amend-design-<K>.md`.
    `redesign-design-<K>` state is `applied`, and this round's effective open Blocking count (the
    ledger's `r<N>=`) is higher than the previous round's, rewrite that record's state to `thrash —
    lastGood breach` and take the thrash exit. Nothing else in Step 1 runs.
-4. **Step-back.** Dispatch `./step-back-prompt.md` (mode `design`, model opus, fresh context, never
-   an agent that does the fixes) with the ledger path (`[LEDGER_PATH]`), the keys file
+4. **Step-back.** Dispatch `./step-back-prompt.md` (mode `design`; fresh context and a strong model by
+   default, and not an agent that does the fixes, so it judges without author bias) with the ledger path (`[LEDGER_PATH]`), the keys file
    (`[KEYS_FILE]`), every roast report of this loop so far, the settled tree, and every prior
    step-back record. Save its output beside the report, with no record yet: item 7 writes the
    round's `stepBackDesign-round-<N>` line.
 5. **Check.** Run `bash <base>/scripts/step-back-check --step-back <file> --keys <keys file>
-   --ledger <ledger>`. Exit 0: continue. Exit 3: re-dispatch the step-back once with the reject
-   lines and check again. A second exit 3 never falls back to `local` when the ledger names a
+   --ledger <ledger> --allow-trigger-dispute --check-clusters`. Exit 0: continue. Exit 3: re-dispatch the step-back once with the reject
+   lines and check again. When every reject line of the second exit 3 starts `reject: clusters:`,
+   the rest of the record holds: act on it with its `clusters:` ignored, every finding its own
+   task. Otherwise a second exit 3 never falls back to `local` when the ledger names a
    mechanical trigger: it is a forced redesign (scope `inside`, triggers from the ledger; item 7
    writes `redesign — forced: step-back record rejected: <reject lines>`) while
    `redesignCycles-design` < 2, else the thrash exit. With no mechanical trigger, run `local` with every finding its own
    task and no clusters, recorded `local — step-back record rejected: <reject lines>`. Exit 2: a
-   bad invocation; fix it and run again.
+   bad invocation; fix it and run again. If it still exits 2, the check is not available: run
+   `local` as item 2's gate-not-computable route does, recorded `local — step-back check
+   unavailable: <stderr>`, parking `redesign gate not computable — step-back-check: <stderr>`.
 6. **Interactive runs** (§Gates by Mode). A `redesign`, mandated or not, is presented with the
    step-back's recommendation and the human chooses. A decline is recorded `stepBackDesign-round-<N>:
    local — redesign declined by human`, parked as a `degraded-verdict` `redesign declined by human
@@ -706,7 +708,10 @@ it empty when absent), and the amend record `amend-design-<K>.md`.
 7. **Branch.** Choose the branch from the record's decision, and write the round's
    `stepBackDesign-round-<N>` line as part of that branch's own run-state write (the round
    summaries when standalone), unless items 2, 5 or 6 already wrote a `local` line.
-   - `local`: write the `local — <why>` line; the fix list, items 1–4.
+   - `local`: write the `local — <why>` line; the fix list, items 1–4. A record that disputes a
+     mechanical trigger (its `trigger-dispute:` line) writes `local — mechanical trigger
+     disputed: <evidence>` instead and parks a `degraded-verdict` `mechanical trigger disputed —
+     <triggers>: <evidence>`, so a human sees the disagreement; no redesign is forced.
    - `redesign`, scope `inside`, `redesignCycles-design` < 2: commit any uncommitted spec changes
      (so HEAD is the pre-amendment spec state every Amend Mode restore returns to); record
      `lastGood` as that HEAD commit SHA (reported, never reverted: nothing has executed);
@@ -752,18 +757,18 @@ can already target that one decision, and a split is a new design the human star
 counting recurring classes in the roast delta.** The step-back's `pattern:` and `clusters:` carry
 recurrence; the delta stays an instance count.
 
-1. **Create one task per confirmed finding that needs code or other build work** (a fix that only amends spec or bead text is applied inline under step 2 and recorded in the run-state file — a task for it would enter the execution tree as already-done work) — or one per step-back cluster (the step-back file's `clusters:` lines), covering every member and carrying the cluster's `rule:` for all its instances, cited or not — with §Decomposition's full `bd create` flag triple (`--parent <root-epic-id> --no-inherit-labels -l sp:<root-epic-id>`) — a fix task outside the epic's descendant tree lets `bd epic close-eligible` close the epic mid-fix. **When an `Integration sweep:` bead already exists for this root, also `bd dep add <sweep> <fix-task>` for each fix task created here** — so the sweep still runs last — pairing each with `blocked-by <fix-task-id>: consumes all leaves (integration sweep)` in the sweep's description, the same fixed artifact token every sweep edge uses.
+1. **File build work as tasks: one per confirmed finding that needs code or other build work** (a fix that only amends spec or bead text is applied inline under step 2 and recorded in the run-state file — a task for it would enter the execution tree as already-done work) — or one per step-back cluster (the step-back file's `clusters:` lines), covering every member and carrying the cluster's `rule:` for all its instances, cited or not — with §Decomposition's full `bd create` flag triple (`--parent <root-epic-id> --no-inherit-labels -l sp:<root-epic-id>`) — a fix task outside the epic's descendant tree lets `bd epic close-eligible` close the epic mid-fix. **When an `Integration sweep:` bead already exists for this root, also `bd dep add <sweep> <fix-task>` for each fix task created here** — so the sweep still runs last — pairing each with `blocked-by <fix-task-id>: consumes all leaves (integration sweep)` in the sweep's description, the same fixed artifact token every sweep edge uses.
 2. **Fix per the normal ladder** — inline for small fixes; design work in the run's mode for large
    ones (a Mode B nested brainstorm when unattended; may itself promote/nest); a dispatched fixer
    (Sonnet-class is fine) for delegable work. Whoever fixes gets every round's report path and
    every applied redesign, not just this round's, so a patch does not reopen what an earlier round
-   closed or undo a chosen redesign. A fix that adds a new seam admits it as §Decomposition does.
+   closed or undo a chosen redesign. A fix that adds a new seam records its case and obligation as §Decomposition does.
    With a `## Requirement baseline`, the fixer is given it, and every commit that changes a spec
    (this fix list, or a coverage disposal) ends its message with a `requirements:` block in the
    amend record's format (`./amend-prompt.md`): one line per affected baseline row, or
    `requirements: none affected`. It travels with the diff to the next coverage round and roast.
 3. **Auto-decide re-roast by fix scope:**
-   - Mechanical, single-file fixes with no design change → done, no re-roast.
+   - Small mechanical fixes with no design change → done; they usually need no re-roast.
    - Fixes that changed a design decision, changed data handling, or resolved multiple Blocking
      findings → re-invoke `superpowers:super-roast`, passing the prior report so it can skip
      re-litigating what it already cleared.
@@ -778,8 +783,8 @@ recurrence; the delta stays an instance count.
      Blocking left to find; another fix + re-roast round is diminishing returns by
      construction. Exit the loop, and hand the remaining sub-Blocking confirmations to the
      human (or the exit summary, when unattended) as a **punch list** — file the ones worth
-     doing as ordinary tasks with the §Decomposition flag triple, or decline them explicitly;
-     do not re-roast to chase them. This exit exists because, without it, a run that has
+     doing as ordinary tasks with the §Decomposition flag triple, or decline them explicitly,
+     rather than re-roasting to chase them. This exit exists because, without it, a run that has
      genuinely converged still spends the last round manufacturing marginal findings a human then
      has to shut down by hand. Checked first.
    - **Thrash** — Step 1 reached the thrash exit: the redesign budget is spent while a
@@ -835,9 +840,10 @@ The single redesign entry point both roast fix loops call: super-auto's phase-5 
 §Adversarial Review Loop's design loop. It is a Facade over spec amendment, bead filing (§Decomposition)
 and §Coverage. It owns the sequence below, restoring the specs to HEAD on every reject and abort, and being the single filer of the
 amendment's beads. It never counts or checks the redesign budget, never writes `redesignCycles-*`
-or any `redesign-*` field but `state`, never runs a roast, super-code or the next round, never
-routes on raw reports (the ledger is its input; read finding text by key through the ledger's
-`text` pointers), and never has the orchestrator edit specs: only the amend designer does. The
+or any `redesign-*` field but `state`, and never has the orchestrator edit specs: only the amend
+designer does. It routes on the ledger, not raw reports (read finding text by key through the
+ledger's `text` pointers), and returns; the next roast, round or super-code run is the calling
+loop's. The
 calling loop's orchestrator runs Amend Mode inline; only the amend designer is dispatched. Per-loop
 differences live only in the loop table below. After steps 2–4 the orchestrator rewrites the
 `redesign-<loop>-<K>` record's `state` with the state that step names (`amend-checked`,
@@ -854,16 +860,20 @@ caller's bead context.
 
 1. **Dispatch the amend designer.** Precondition: the `--specs` paths are clean at HEAD (the caller
    committed them before writing `started`), so every restore below discards only the designer's
-   edits. Dispatch `./amend-prompt.md` (fresh context, model opus), filling `[LOOP]`, `[K]`,
+   edits. Dispatch `./amend-prompt.md` (fresh context, a strong model by default), filling `[LOOP]`, `[K]`,
    `[ROOT_SPEC_PATH]`, `[SPEC_PATHS]`, `[LEDGER_PATH]`, `[STEP_BACK_PATH]`, `[TASK_TREE_DUMP_PATH]`,
-   `[REPORT_PATHS]`, `[AMEND_RECORD_PATH]` and `[REJECTS]` (empty on the first dispatch). The record
+   `[REPORT_PATHS]`, `[AMEND_RECORD_PATH]`, `[AMEND_RULES]` (the output of `bash
+   <base>/scripts/amend-check --rules`) and `[REJECTS]` (empty on the first dispatch). The record
    goes beside the loop's ledger: code `<run-dir>/amend-code-<K>.md`, design
    `<artifact-dir>/amend-design-<K>.md`. The designer writes only spec files and that record, and
    never `## Goal`.
 2. **Validate.** `bash <base>/scripts/amend-check --loop <loop> --amend <record> --ledger <ledger>
    --specs <root spec> <nested specs…>`: `ok` (exit 0), `reject:` lines (exit 3), or bad input
    (exit 2: fix the invocation; a git failure is exit 2, never a reject). On `ok`, state
-   `amend-checked`. On each reject, restore the `--specs` files (`git checkout HEAD -- <paths>`) so
+   `amend-checked`, unless it printed an `outside:` line: the owning decision is in a
+   `## Goal` or the requirement baseline, which only the human can change, so restore the
+   `--specs` files and return `aborted — outside scope: <the clause>`. An exit 2 that persists after
+   one corrected retry restores and returns `aborted — amend-check unavailable: <stderr>`. On each reject, restore the `--specs` files (`git checkout HEAD -- <paths>`) so
    the retry starts clean, then re-dispatch once with the reject lines as `[REJECTS]`. A second
    reject restores again and returns `aborted — amend rejected`.
 3. **Commit** the specs; state `specs-committed`. An abort is possible only before this commit
@@ -878,21 +888,22 @@ caller's bead context.
    record's `supersedes:` lines; a bead already closed is skipped). Every bead filing in a
    redesign round, the calling loop's amend-roast tasks included, uses this sequence. The
    orchestrator fills `$ROOT` (root epic id), `$PARENT`, `$LABEL`, `$LOOP` (`code|design`),
-   `$AMEND` (the record path) and `$CONTEXT`. In the design loop, when an `Integration sweep:` bead
+   `$AMEND` (the record path), `$CHECK` (`<base>/scripts/amend-check`, whose `--emit` reads the
+   record with the same parser that validated it) and `$CONTEXT`. In the design loop, when an `Integration sweep:` bead
    exists for the root, each filed bead gets `bd dep add <sweep> <id>` and the matching
    `blocked-by <id>: consumes all leaves (integration sweep)` line in the sweep's description (a
    wholesale `bd update --description` that keeps the old text), as §Decomposition's sweep wiring
    and the loop table require; the code loop adds no sweep edges. A filed `Seam contract:` item is
-   wired as §Decomposition wires an admitted seam: every bead filed in this round, or open and not yet started, whose
-   description says `consumes: <that boundary>` gets the dependency and both lines, where missing. State
-   `beads-filed`.
+   wired as §Decomposition wires a seam: every not-yet-started consumer (`consumes: <that boundary>`),
+   filed this round or already open, gets the dependency and both lines, where missing. State
+   `beads-filed`. The block below implements the sequence; an equivalent that keeps the label,
+   the title dedupe and the flags does too.
 
    ```bash
    set -euo pipefail
    bd update "$ROOT" --status open
    [ "$PARENT" = "$ROOT" ] || bd update "$PARENT" --status open
-   field() { awk -v want="$1" '/^[A-Za-z][A-Za-z_-]*:/ { f = $0; sub(/:.*/, "", f); next }
-     f == want && /^[ \t]*- / { sub(/^[ \t]*- /, ""); sub(/[ \t\r]+$/, ""); print }' "$AMEND"; }
+   emit() { bash "$CHECK" --emit "$1" --amend "$AMEND"; }
    # bd's JSON escapes < > & as \u003c \u003e \u0026, and " \ as \" \\: decode before comparing.
    id_of() { bd list --label "$LABEL" --all --json --limit 0 | T=$1 awk '
      function dec(s,   o, c, i, k, n) {
@@ -912,17 +923,15 @@ caller's bead context.
      !done && /^    "title": "/ { t = $0; sub(/^    "title": "/, "", t); sub(/",?[ \t\r]*$/, "", t)
        if (dec(t) == ENVIRON["T"]) { print id; done = 1 } }'; }
    need() { [ -n "$1" ] || { echo "NO_BEAD: no $LABEL bead titled: $2" >&2; exit 1; }; }
-   field work | while IFS= read -r item; do
-     [ -n "$item" ] || continue
-     title=${item%% | *}
+   emit work | while IFS=$'\t' read -r title desc; do
+     [ -n "$title" ] || continue
      [ -z "$(id_of "$title")" ] || continue
      bd create --title="$title" --parent "$PARENT" --no-inherit-labels -l "sp:$ROOT,$LABEL" \
-       -d "${item#"$title" | }${CONTEXT:+ — $CONTEXT}" --silent
+       -d "${desc}${CONTEXT:+ — $CONTEXT}" --silent
    done
    if [ "$LOOP" = design ]; then
-     field supersedes | sed 's/^\([^ ]*\) -> /\1 → /' | while IFS= read -r item; do
-       case $item in ''|[Nn][Oo][Nn][Ee]) continue ;; esac
-       old=${item%% → *}; title=${item#* → }
+     emit supersedes | while IFS=$'\t' read -r old title; do
+       [ -n "$old" ] || continue
        [ "$(bd show "$old" --json | awk '/^    "status":/ { s = $2; gsub(/[",]/, "", s); print s; exit }')" = closed ] && continue
        new=$(id_of "$title"); need "$new" "$title"
        bd supersede "$old" --with "$new"
@@ -936,14 +945,14 @@ caller's bead context.
        echo "JQ_UNAVAILABLE: add bd dep add <sweep> <id> and the blocked-by <id>: consumes all leaves (integration sweep) line to the sweep's description by hand for each sp:redesign-design-<K> bead" >&2
      else
        text=$(bd show "$sweep" --json | jq -r '.[0].description // ""'); added=0; nl=$'\n'
-       while IFS= read -r item; do
-         [ -n "$item" ] || continue
-         id=$(id_of "${item%% | *}"); need "$id" "${item%% | *}"
+       while IFS=$'\t' read -r title _; do
+         [ -n "$title" ] || continue
+         id=$(id_of "$title"); need "$id" "$title"
          line="blocked-by $id: consumes all leaves (integration sweep)"
          case "$text" in *"$line"*) continue ;; esac
          bd dep add "$sweep" "$id"
          text="${text:+$text$nl}$line"; added=1
-       done < <(field work)
+       done < <(emit work)
        [ "$added" = 0 ] || bd update "$sweep" --description "$text"
      fi
    fi
@@ -958,10 +967,10 @@ caller's bead context.
    §Review collection).
 6. **Coverage.** One extra round, recorded as `approvals · coverage-amend-<loop>-<K>` in the
    `coverage-round-<N>` line format, outside the two-round cap (§Coverage). It reuses
-   `./coverage-reviewer-prompt.md` and `scripts/coverage-inputs` unchanged; its
+   `./coverage-reviewer-prompt.md` and `scripts/coverage-inputs`; its
    `## Changes since the previous round` lists the amend's beads and the `amended:` sections, then
    `git diff <lastGood> HEAD` of the spec files and the record's `requirements:` and `unchanged:`
-   fields in full. No new coverage prompt.
+   fields in full.
 7. **Return** `applied` with the amend record path, the filed bead ids and `amended:`. Amend Mode does not write state `applied`: the calling loop writes it once its own remaining steps are done (the design loop as soon as Amend Mode returns, §Adversarial Review Loop, Redesign cycle; the code loop at super-auto §Redesign cycle step 4, after the amend design roast and its fixes).
 
 **After the commit nothing aborts.** A step from step 4 through step 6 that fails is retried
@@ -975,18 +984,20 @@ the next roast re-validates the open items.
 |---|---|---|
 | Bead wiring | post-hand-off beads, no sweep edges | wired under the existing `Integration sweep:` |
 | Supersede | none (no `supersedes:` lines) | the record's `supersedes:` lines, run in step 4 |
-| amend-check reverse rule | a `work:` line for every non-disputed, non-recovery open item | a `work:` line, or an amended owning section |
+| amend-check reverse rule | a `work:` line for every non-disputed, non-recovery, non-outside open item | a `work:` line, or an amended owning section |
 | Bead context source | I3 flags + §Fix-bead template context lines | §Decomposition flag triple + `Integration sweep:` wiring |
 
 **Outcomes**
 
 - `applied`: with the record path, bead ids and `amended:`.
 - `aborted — amend rejected`: two rejects.
+- `aborted — outside scope: <clause>`: an `outside:` owner (step 2); the caller's abort park
+  carries the clause to the human.
 - `aborted — <cause>`: any other failure before the commit.
 
-The orchestrator writes `aborted — …` on both abort outcomes; the calling loop writes `applied` when its remaining steps finish (step 7).
+The orchestrator writes `aborted — …` on every abort outcome; the calling loop writes `applied` when its remaining steps finish (step 7).
 
-Both aborts happen before the spec commit and leave the specs at HEAD; the caller runs the round
+Every abort happens before the spec commit and leave the specs at HEAD; the caller runs the round
 `local`. A step-back with `scope: outside` never reaches Amend Mode: the caller parks or presents
 it. Amend Mode runs no roast, so there is no nested redesign and no double roast: any design roast
 after an amendment belongs to the calling loop. `## Goal` is never edited (amend-check enforces
@@ -997,8 +1008,8 @@ it).
 Runs once, after the roast loop exits or is declined, and before the design-ready point (§Gates
 by Mode). Coverage's precheck only checks that each edge states a reason; this pass looks at the whole graph:
 execution spends one round per bead along the longest chain, so an edge on that chain that
-carries no real artifact costs a round on every run. Low-hanging fruit only: it changes edges,
-never scope, and creates no beads.
+carries no real artifact costs a round on every run. Low-hanging fruit only: it changes edges;
+scope changes (a file split, a seam contract) go out as proposals.
 
 1. **Measure.** Dump the tree (`bd list --label sp:<root-epic-id> --all --json --limit 0`) and
    run `bash <base>/scripts/graph-shape --from <dump> <root-epic-id>` (if it prints a line
@@ -1007,9 +1018,9 @@ never scope, and creates no beads.
    `edge:` line per candidate with the depth if only that edge were removed, and a summary.
    Seam-contract, file-split and integration-sweep edges are exempt by construction. With zero candidates,
    record the result (step 4) and stop here.
-2. **Judge.** Dispatch `./graph-pass-prompt.md` (model opus, fresh context) with the script
-   output, the dump path, and this skill's "Blocking deps encode genuine blocking" paragraph and
-   five edge rules (§Decomposition) pasted verbatim. It returns one `change:` line per candidate
+2. **Judge.** Dispatch `./graph-pass-prompt.md` (fresh context, a strong model by default) with
+   the script output, the dump path, and this skill's "Blocking deps encode genuine blocking"
+   paragraph and five edge rules (§Decomposition), pasted so it judges by the same standard. It returns one `change:` line per candidate
    (`drop`, `narrow`, `repoint`, or `keep`, each marked `safe yes|no`) plus any `proposal:` lines
    (split a shared file, extract a seam contract), which are never safe.
 3. **Verify, then apply.** Check each change against the dump: the edge exists, the ids resolve,
@@ -1050,7 +1061,7 @@ is the caller's to make: `super-code` in beads mode, or, in no-beads mode, `writ
 
 ## No-Beads Mode
 
-Same decomposition/promotion/coverage, on paper. Each task-table row needs: a stable id (`<epic-slug>.<ordinal>`), a **depth column**, and a **deps column listing blocker row-ids** — as table data, not prose, or the cursor rule above is unreconstructable. Promoted rows are marked `sub-plan: <spec path>` (or `needs-design` until the spec is written). The cursor eligibility rule and tripwire counts run over these columns exactly as beads mode runs them over labels/metadata. Seam machinery included: an admitted seam (§Decomposition) adds a `Seam contract:` row carrying its class and obligation, an accepted `UNOWNED-SEAM` adds `Seam contract:` / `Seam integration:` rows to the task table with their own dependency columns, each participant row gains a `boundary contract: <row>` note, and the root sweep is a final row depending on every leaf row.
+Same decomposition/promotion/coverage, on paper. Each task-table row needs: a stable id (`<epic-slug>.<ordinal>`), a **depth column**, and a **deps column listing blocker row-ids** — as table data, not prose, or the cursor rule above is unreconstructable. Promoted rows are marked `sub-plan: <spec path>` (or `needs-design` until the spec is written). The cursor eligibility rule and tripwire counts run over these columns exactly as beads mode runs them over labels/metadata. Seam machinery included: a seam (§Decomposition) adds a `Seam contract:` row carrying its class and obligation, an accepted `UNOWNED-SEAM` adds `Seam contract:` / `Seam integration:` rows to the task table with their own dependency columns, each participant row gains a `boundary contract: <row>` note, and the root sweep is a final row depending on every leaf row.
 
 ## Artifact Location
 
@@ -1086,7 +1097,7 @@ Write these, each as it happens:
 | `findingsLedgerDesign: <path>` (`<artifact-dir>/findings-ledger-design.md`; single-valued, replaced) | Step 1 first builds the ledger |
 | `stepBackDesign-round-<N>: local \| redesign — <one line>` (format: `./step-back-prompt.md`; a `patch` line reads as `local`), one line per round, appended | the round's Step 1 branch item, in the same write as `redesignCycles-design` and the `redesign-design-<K>` record on a taken redesign; the `local` forms are written where items 2, 5 and 6 decide them |
 | `redesignCycles-design: <K>` (single-valued, replaced, never reset) | Step 1's branch starts a redesign cycle |
-| `redesign-design-<K>: round <N> · triggers <list> · amended <§s\|none> · lastGood <sha\|-> · designRoast - · state <started\|amend-checked\|specs-committed\|beads-filed\|applied\|aborted — <reason>\|thrash — lastGood breach>` (one line per K, rewritten in place, never appended; `designRoast` stays `-`: that field is the code loop's) | `started` before the exit tests, then at each transition of §Amend Mode's steps and of the loop's exits |
+| `redesign-design-<K>`, in the grammar of `super-auto/run-state.md`'s `redesign-<loop>-<K>` row, standalone runs too (one line per K, rewritten in place, never appended; `designRoast` stays `-`: that field is the code loop's) | `started` before the exit tests, then at each transition of §Amend Mode's steps and of the loop's exits |
 | the caller's phase token, if it supplied one for this stage | entering that stage |
 | **each top-split decision, asked or applied, with the shape it covers** | the moment it is made |
 | `capped-blocking`, with the unresolved Blocking ids, the extension report, and stopped or proceeded | the extension round ends Blocking |

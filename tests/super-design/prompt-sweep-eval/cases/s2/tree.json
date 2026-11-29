@@ -1,0 +1,5 @@
+[
+  {"id": "sx", "title": "Sheet export", "issue_type": "epic", "status": "open", "labels": ["sp:sx"], "description": "Root epic for docs/sheet-export-design.md."},
+  {"id": "sx.1", "title": "Export command", "issue_type": "task", "status": "closed", "parent": "sx", "labels": ["sp:sx"], "description": "Implement tool export per spec §3 and §5. owns: export command; files: tool/export.py"},
+  {"id": "sx.2", "title": "Quote embedded newlines", "issue_type": "task", "status": "open", "parent": "sx", "labels": ["sp:sx", "sp:redesign-code-0"], "description": "Fix for r1 [Should-fix] tool/export.py:40. files: tool/export.py. Filed in round 1; its merge did not land."}
+]

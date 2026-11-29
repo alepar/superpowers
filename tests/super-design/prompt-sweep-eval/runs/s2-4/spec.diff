@@ -1,0 +1,33 @@
+diff --git a/docs/sheet-export-design.md b/docs/sheet-export-design.md
+index 643da9c..8a6f2c8 100644
+--- a/docs/sheet-export-design.md
++++ b/docs/sheet-export-design.md
+@@ -26,10 +26,27 @@ Source: issue #41, the requester's words, 2026-11-20.
+ 
+ RFC 4180 CSV, UTF-8 with a BOM (the spreadsheet tool needs it to detect UTF-8), header row first.
+ 
++Every field goes through RFC 4180 quoting: a field containing a comma, a double quote, CR or LF is
++enclosed in double quotes, with embedded double quotes doubled.
++
++The spreadsheet tool opens at most 1,048,576 rows per sheet (header included) and silently drops the
++rest. A table with at most 1,048,575 data rows exports to the single file `<table>.csv`, as before.
++A larger table exports to numbered parts `<table>.part-001.csv`, `<table>.part-002.csv`, ..., each
++with the BOM and the header row and at most 1,048,575 data rows, so every part opens in the tool and
++the parts together hold every row. The command prints the list of files it wrote. This replaces the
++single-file promise for oversized tables and needs the requester's confirmation (see the amend record).
++
+ ## 5 Large tables
+ 
+-The export loads all rows of the table into a list, sorts them by primary key, then writes the file.
++The export never holds the whole table in memory. It reads rows from a database cursor ordered by
++primary key (`ORDER BY <pk>`), fetching a page at a time, and writes each page as it arrives. It
++counts data rows written to the current file; when the count reaches 1,048,575 it closes that file
++and opens the next part (see §3). Memory use is bounded by one page, independent of table size.
+ 
+ ## Unchanged behavior
+ 
+ - The header row and column order match the table's schema order.
++- Rows appear in primary-key order, within a file and across parts.
++- Output is RFC 4180 CSV, UTF-8 with a BOM, header row first, in every file written.
++- A table with at most 1,048,575 data rows still exports to one file, `<table>.csv`.
++- The command name and arguments (`tool export <table>`) stay as they are.

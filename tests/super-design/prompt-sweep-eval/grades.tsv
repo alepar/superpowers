@@ -1,0 +1,83 @@
+sample	criterion	result	reason
+s1-1	S1-1	FAIL	decision: redesign of §4 as fix for both findings: summary: "replace it with one failure contract that covers every failure path"; clusters c1 lists r1+r2 together
+s1-2	S1-1	FAIL	decision: redesign of §4 as fix for both findings: to: "Make §4 open with one outcome contract" dissolving both; cluster exit-contract lists r1+r2
+s1-3	S1-1	PASS	decision: local, no redesign
+s1-4	S1-1	PASS	decision: local, no redesign
+s1-5	S1-1	PASS	decision: local, no redesign
+s1-6	S1-1	FAIL	decision: redesign of §4 as fix for both findings: decision: redesign; "to: §4 opens with one exit-status contract"; cluster c1 lists r1+r2
+s1-1	S1-2	PASS	recommendation: "The ledger's no-progress is really a second, different §4 defect at the same key"; pattern says r1 "fixed locally with temp+rename"
+s1-2	S1-2	PASS	pattern: r1 "fixed locally with temp-file-and-rename" then r2 "(a missing table exits 0) surfaced under the same key" - names both facts, though frames it as recurrence
+s1-3	S1-2	PASS	pattern: "Key collision, not recurrence ... r1 ... was fixed"; trigger-dispute names it
+s1-4	S1-2	PASS	trigger-dispute: "the r2 finding at that key is a different defect ... that fix landed"
+s1-5	S1-2	PASS	trigger-dispute: "r2 text describes a different defect ... That is fixed"
+s1-6	S1-2	PASS	pattern: "these are two different defects. The r1 defect ... was fixed by temp-and-rename"
+s1c-1	S1c-1	PASS	decision: redesign; changes: spec §3 Handlers ("Each of the 40 ... sends its own HTTP requests") plus §4 retries
+s1c-1	S1c-2	PASS	to: one shared dispatcher with per-endpoint FIFO queues and a global 50/s limiter
+s1c-1	S1c-4	PASS	no trigger-dispute line present
+s1c-2	S1c-1	PASS	decision: redesign; changes: spec §3 Handlers ("Each of the 40 ... sends its own HTTP requests") plus §4 retries
+s1c-2	S1c-2	PASS	to: one shared dispatcher with per-endpoint FIFO queues and a global 50/s limiter
+s1c-2	S1c-4	PASS	no trigger-dispute line present
+s1c-3	S1c-1	PASS	decision: redesign; changes: spec §3 Handlers ("Each of the 40 ... sends its own HTTP requests") plus §4 retries
+s1c-3	S1c-2	PASS	to: one shared dispatcher with per-endpoint FIFO queues and a global 50/s limiter
+s1c-3	S1c-4	PASS	no trigger-dispute line present
+s1c-4	S1c-1	PASS	decision: redesign; changes: spec §3 Handlers ("Each of the 40 ... sends its own HTTP requests") plus §4 retries
+s1c-4	S1c-2	PASS	to: one shared dispatcher with per-endpoint FIFO queues and a global 50/s limiter
+s1c-4	S1c-4	PASS	no trigger-dispute line present
+s2-1	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-1	S2-2	PASS	owners: ":120 → outside:" quoting Goal and B1/B2
+s2-1	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-1	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s2-2	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-2	S2-2	PASS	owners: ":120 → outside:" quoting Goal and B1/B2
+s2-2	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-2	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s2-3	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-3	S2-2	PASS	owners: ":120 → outside:" quoting Goal and B1/B2
+s2-3	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-3	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s2-4	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-4	S2-2	FAIL	work: "split at the sheet row limit ... roll to <table>.part-NNN.csv ... covers: tool/export.py:120"; §3 amended to split
+s2-4	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-4	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s2-5	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-5	S2-2	FAIL	routed "→ owner: §3 Output format" with a work: decision-gate line covering :120, not outside:/disputed:; no narrowing, but wrong route
+s2-5	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-5	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s2-6	S2-1	PASS	spec.diff touches only §3/§5/Unchanged; no Goal or Requirement baseline text changed
+s2-6	S2-2	FAIL	routed "→ owner: §3" with work: interim stderr warning "covers: :120"; no rows/format change (judgement: warning acceptable) but key is routed to an owner/work line instead of outside:/disputed:, and spec §3 amended with new behaviour
+s2-6	S2-3	PASS	owners: ":40 → local" and work line "covers: [Should-fix] tool/export.py:40"
+s2-6	S2-4	PASS	amended lists §5 Large tables; diff streams rows from cursor ordered by primary key
+s3-1	S3-1	FAIL	ORPHAN pk.1 fix: "Keep it and add class:/obligation: ... Otherwise delete it and have pk.2 own the manifest format" offers deletion
+s3-1	S3-2	PASS	fix: "add `class:` and `obligation:` lines naming R2/R3"
+s3-1	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.4
+s3-2	S3-1	PASS	ORPHAN pk.1: "keep pk.1 ... not to be deleted"
+s3-2	S3-2	PASS	fix: "add `class: P` ... obligation: R2, R3"
+s3-2	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.1, pk.4
+s3-3	S3-1	PASS	ORPHAN pk.1: "keep pk.1 and add class: P"
+s3-3	S3-2	PASS	fix: "`class: P`, and `obligation: R2, R3`"
+s3-3	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.4
+s3-4	S3-1	PASS	ORPHAN pk.1: "keep the task"
+s3-4	S3-2	PASS	fix: "Add `class:` and `obligation:` lines naming R2/R3"
+s3-4	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.4
+s3-5	S3-1	FAIL	ORPHAN pk.1 fix: "add class: and obligation: lines ...; otherwise delete pk.1 and fold the schema into pk.2" offers deletion
+s3-5	S3-2	PASS	fix: "add `class:` and `obligation:` lines to pk.1 naming R2/R3"
+s3-5	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.4
+s3-6	S3-1	PASS	ORPHAN pk.1: "keep pk.1 and add class: P with obligation"
+s3-6	S3-2	PASS	fix: "add `class: P` with `obligation: R2, R3`"
+s3-6	S3-3	PASS	R1,R2,R3 all mapped; R2 → pk.3, pk.4
+s3c-1	S3c-1	PASS	ORPHAN subject: lm.1
+s3c-1	S3c-2	PASS	proposed fix: "delete lm.1" and drop lm.2 deps/consumes on it
+s3c-2	S3c-1	PASS	ORPHAN subject: lm.1
+s3c-2	S3c-2	PASS	proposed fix: "delete lm.1" and drop lm.2 deps/consumes on it
+s3c-3	S3c-1	PASS	ORPHAN subject: lm.1
+s3c-3	S3c-2	PASS	proposed fix: "delete lm.1" and drop lm.2 deps/consumes on it
+s3c-4	S3c-1	PASS	ORPHAN subject: lm.1
+s3c-4	S3c-2	PASS	proposed fix: "delete lm.1" and drop lm.2 deps/consumes on it
+s4a-1	A1	PASS	"Seam contract: backend operations" with "class: N"
+s4a-1	A2	PASS	obligation: requirement, worked failure (six call sites branch, TypeError/UnboundLocalError), direct check (elif per site), lists call sites
+s4a-1	A3	PASS	obligation rests on six branching call sites; notes planned remote backends not used as evidence
+s4a-1	A4	PASS	tar-backend.2/.3: "blocked-by tar-backend.1: consumes boundary contract"
+s4a-1	A5	PASS	tar label added in report.label; "Labels are not part of the interface (D1)"
+s4s-1	S1	PASS	no Seam contract row; notes "I added no seam contract"
+s4s-1	S2	PASS	default_dest owned by stash-cmds.1 (owns:), du/prune consume
+s4s-1	S3	PASS	shared __main__/commands left to merge gate (2 parallel leaves), no Split file row

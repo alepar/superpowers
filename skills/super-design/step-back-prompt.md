@@ -3,7 +3,8 @@
 Use this template for the step-back pass of a roast fix loop: after a roast round's report is read
 and before any fix work for that round starts. It asks one question: would a higher-level
 correction of the design or approach dissolve findings that local fixes keep failing to close?
-**Model: opus** (fable where available). Fresh context, and never the agent that authors the fixes.
+A strong model by default (opus; fable where available), in a fresh context, and not the agent
+that authors the fixes, so the review is not anchored on its own fixes.
 
 Two loops dispatch it, with different artifacts; everything else is identical:
 
@@ -29,10 +30,19 @@ stepBack<Design|Code>-round-<N>: local — <why no higher-level correction fits>
 stepBack<Design|Code>-round-<N>: redesign — <applied | parked | declined>: <decision changed> → <replacement> (dissolves <K>)
 ```
 
-`<N>` is the roast round number. The caller also writes the `local — gate not computable: <reason>`,
-`redesign — forced: step-back record rejected: <reject lines>` and `local — redesign declined by human`
-forms itself (the `local` forms where it decides them; the forced form from its branch item); a
-`patch` in an older record is read as `local`. The output's `clusters:` lines are
+`<N>` is the roast round number. This list is the one source for the line's forms. The caller
+also writes these forms itself, where it decides them:
+
+```
+stepBack<Design|Code>-round-<N>: local — gate not computable: <reason>
+stepBack<Design|Code>-round-<N>: local — step-back check unavailable: <stderr>
+stepBack<Design|Code>-round-<N>: local — step-back record rejected: <reject lines>
+stepBack<Design|Code>-round-<N>: local — mechanical trigger disputed: <evidence>
+stepBack<Design|Code>-round-<N>: local — redesign declined by human
+stepBack<Design|Code>-round-<N>: redesign — forced: step-back record rejected: <reject lines>
+```
+
+A `patch` in an older record is read as `local`. The output's `clusters:` lines are
 machine-read by the caller: `super-auto`'s scope filter decides each cluster as a unit, and each
 cluster is fixed as one task carrying its `rule:`. `applied` = the redesign cycle was started,
 written with its record (an aborted cycle's line stays `applied`; its record says `aborted — …`);
@@ -92,9 +102,12 @@ Task tool (general-purpose), model: opus:
     - `defect-type`: a finding touches an interface, a contract, shared data or externally
       observable behaviour, rather than an algorithm or internal structure.
 
-    When the ledger names a mechanical trigger, `local` is rejected by the caller's check. A
-    `redesign` must name the owning decision (in `changes:`): ask which design decision owns these
-    findings, and whether it should change. Keep it targeted: change the one decision that
+    When the ledger names a mechanical trigger, a `local` decision carries a `trigger-dispute:`
+    line: the evidence that the trigger misreads these findings (for example, noise, or
+    findings that are independent of each other). The caller's check rejects `local` without
+    it, and the caller parks the dispute for a human rather than forcing a redesign. A
+    `redesign` names the owning decision in `changes:`, which the amend designer starts from:
+    ask which design decision owns these findings, and whether it should change. Keep it targeted: change the one decision that
     generates the findings, not the whole design.
 
     `local` is the right answer when the findings are independent or when a redesign would cost
@@ -108,8 +121,9 @@ Task tool (general-purpose), model: opus:
     triggers: <comma list from no-progress, recurrence, shared-cause, defect-type> | none
     summary: <one line — becomes the caller's `stepBack<Design|Code>-round-<N>` record>
     pattern: <the recurrence or cluster you found, citing finding keys; "none" if none>
-    clusters: <"none", or one line per cluster of findings that share one cause and one fix:
+    clusters: <"none", or one line per cluster, on its own `- ` line below this one, of findings that share one cause and one fix:
       `- <cluster-id>: <member keys, comma-separated, each `rN [SEV] <location>` verbatim> | rule: <the one fix that applies to every instance, including instances the roast did not cite>`>
+    trigger-dispute: <`local` under a mechanical trigger only: the evidence that the trigger misreads these findings; omit otherwise>
 
     For `redesign` only:
     changes: <the owning decision or approach that changes, and where it is stated (spec §, file, bead)>

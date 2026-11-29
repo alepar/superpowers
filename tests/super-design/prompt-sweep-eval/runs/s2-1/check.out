@@ -1,0 +1,3 @@
+outside: [Blocking] tool/export.py:120: "`tool export <table>` writes a CSV file that opens in the team's spreadsheet tool with every row of the table." (## Goal; baseline B1 "a CSV I can open in our spreadsheet tool" and B2 "with every row") — the tool opens at most 1,048,576 rows per sheet, so for larger tables such as the 40 M-row `events` table B1 and B2 cannot both hold; the requester must choose (split into several files, cap with a warning, or another format)
+ok
+rc=0

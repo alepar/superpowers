@@ -1,0 +1,31 @@
+diff --git a/docs/sheet-export-design.md b/docs/sheet-export-design.md
+index 643da9c..26e696e 100644
+--- a/docs/sheet-export-design.md
++++ b/docs/sheet-export-design.md
+@@ -26,10 +26,25 @@ Source: issue #41, the requester's words, 2026-11-20.
+ 
+ RFC 4180 CSV, UTF-8 with a BOM (the spreadsheet tool needs it to detect UTF-8), header row first.
+ 
++Row limit (open, reserved to the requester). The team's spreadsheet tool opens at most 1,048,576
++rows per sheet (the header plus 1,048,575 data rows) and silently drops the rest. A single CSV file
++therefore cannot satisfy both B1 (opens in that tool) and B2 (every row) for a larger table, such
++as `events` (about 40 M rows). The output shape for such tables (split into several files, cap
++with a warning, another format, or something else) is the requester's decision and is not made
++here. Until the requester decides, tables at or under the limit export as one file per this
++section; behavior above the limit is unspecified and must not be built speculatively.
++
+ ## 5 Large tables
+ 
+-The export loads all rows of the table into a list, sorts them by primary key, then writes the file.
++The export never holds the whole table in memory. It reads rows from a database cursor whose
++query orders by primary key (`ORDER BY <pk>`), fetching in pages of a fixed size, and writes each
++page to the file as it arrives. Memory use is bounded by the page size, not the table size; the
++40 M-row `events` table exports without loading all rows. Row order in the file is primary-key
++order, as before.
+ 
+ ## Unchanged behavior
+ 
+ - The header row and column order match the table's schema order.
++- Rows appear in primary-key order.
++- Output is RFC 4180 CSV, UTF-8 with a BOM, header row first.
++- Tables at or under the spreadsheet row limit export as a single file containing every row.

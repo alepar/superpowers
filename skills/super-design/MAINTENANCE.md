@@ -48,3 +48,19 @@ Added 2026-10-16 (super-auto run `2026-10-16-roast-findings-redesign-loop`, desi
 ## Requirement baseline (2026-11-03)
 
 Design: `docs/superpowers/specs/2026-11-03-requirement-baseline-simple-design.md`. In a replayed run a redesign narrowed a human requirement while amend-check and coverage reported the Goal unchanged; old reviewer prompts caught the narrowing once given the human's words. So the change is transport of a root-spec `## Requirement baseline` to the designer, coverage reviewers and final reviewers, plus a `requirements:` accounting field. amend-check checks shape only, because semantic preservation is a reviewer judgment. A larger mechanism (reconcile helper, row lifecycle, new finding type) was built and set aside as historical evidence on `super-auto/requirement-preservation`.
+
+## Prompt-guidance sweep (2026-11-28)
+
+Bead `super-plan-7oj`, from the audit `docs/superpowers/research/2026-11-28-prompt-guidance-audit.md`
+(Option B, chosen by the human partner). The G rows became guidance and the D rows were deleted,
+except the Red Flags table, which stays as tuned content by the human partner's decision. The seam
+rule now reads as three cases that warrant a seam, not an admission gate (B8). Coverage proposes
+the missing `class:`/`obligation:` lines rather than deleting a needed interface task (B7). Script
+changes, each giving a format one source or a precondition failure a route:
+- `step-back-check` accepts `local` under a mechanical trigger when the record carries
+  `trigger-dispute:`, and the design loop parks the dispute (A6). It also validates `clusters:`
+  against the grammar super-auto's `scope-dispositions` reads.
+- `amend-check` has an `outside:` owner kind (the owning decision is in a Goal or the baseline;
+  Amend Mode aborts with the clause), `--emit` (the filing sequence reads the record through the
+  check's own parser), and `--rules` (the designer prompt pastes the rule list instead of a hand copy).
+- `coverage-precheck`'s header is the coverage ledger's grammar source, the `graph` line shape included.

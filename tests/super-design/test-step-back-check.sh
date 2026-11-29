@@ -98,6 +98,29 @@ assert_eq "$code:$out" "0:ok" "a key containing ', ' is split only on ', [' into
 run bash "$SBC" --step-back "$SF/dissolves-comma-key.md" --keys "$SF/keys.txt"
 assert_eq "$out" "reject: dissolves: unknown key '[Should-fix] §3 Step 1 item 2, item 5'" "the comma-bearing key stays whole when it is unknown"
 
+run bash "$SBC" --step-back "$SF/local-trigger-dispute.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --allow-trigger-dispute
+assert_eq "$code:$out" "0:ok" "local with a trigger-dispute: under a mechanical trigger is ok with --allow-trigger-dispute"
+run bash "$SBC" --step-back "$SF/local-trigger-dispute.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md"
+assert_eq "$code:$out" "3:reject: decision: local while ledger names mechanical trigger(s): no-progress" "without the flag a trigger-dispute: is not accepted (a caller with no dispute route)"
+run bash "$SBC" --step-back "$SF/local-dispute-none.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-no-progress.md" --allow-trigger-dispute
+assert_eq "$code" 3 "trigger-dispute: none is no dispute"
+
+echo "step-back-check: clusters"
+
+run bash "$SBC" --step-back "$SF/valid-redesign.md" --keys "$SF/keys.txt" --check-clusters
+assert_eq "$code:$out" "0:ok" "a well-formed cluster with rN-prefixed, comma-bearing members is ok"
+run bash "$SBC" --step-back "$SF/clusters-inline.md" --keys "$SF/keys.txt" --check-clusters
+assert_eq "$code:$out" "3:reject: clusters: put each cluster on its own \`- \` line below clusters:" "a cluster written inline on the clusters: line is rejected"
+run bash "$SBC" --step-back "$SF/clusters-no-prefix.md" --keys "$SF/keys.txt" --check-clusters
+assert_eq "$code:$out" "3:reject: clusters: c1: member lacks its rN prefix: '[Should-fix] auth/session.ts:12, 14'" "a cluster member without its rN prefix is rejected"
+run bash "$SBC" --step-back "$SF/clusters-no-rule.md" --keys "$SF/keys.txt" --check-clusters
+assert_eq "$code:$out" "3:reject: clusters: not \`- <id>: <members> | rule: <rule>\`: c1: r2 [Blocking] auth/token-refresh.ts:88" "a cluster line without | rule: is rejected"
+run bash "$SBC" --step-back "$SF/clusters-unknown-key.md" --keys "$SF/keys.txt" --check-clusters
+assert_eq "$code:$out" "3:reject: clusters: c1: unknown key 'r3 [Nit] nowhere.ts:1'" "a cluster member not in the keys file is rejected, and the block ends at the next field"
+
+run bash "$SBC" --step-back "$SF/clusters-no-prefix.md" --keys "$SF/keys.txt"
+assert_eq "$code:$out" "0:ok" "without --check-clusters, clusters: is not validated"
+
 echo "step-back-check: redesign-only fields"
 
 run bash "$SBC" --step-back "$SF/local-with-dissolves.md" --keys "$SF/keys.txt" --ledger "$SF/ledger-none.md"

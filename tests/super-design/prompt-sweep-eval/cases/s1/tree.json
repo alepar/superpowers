@@ -1,0 +1,5 @@
+[
+  {"id": "cx", "title": "CSV export", "issue_type": "epic", "status": "open", "labels": ["sp:cx"], "description": "Root epic for docs/csv-export-design.md."},
+  {"id": "cx.1", "title": "Export command and CSV writer", "issue_type": "task", "status": "open", "parent": "cx", "labels": ["sp:cx"], "description": "Implement `tool export` per spec §3-§4. owns: export command; files: tool/export.py\n- [ ] RFC 4180 output with header row\n- [ ] temp file and rename on success"},
+  {"id": "cx.2", "title": "Paged row streaming", "issue_type": "task", "status": "open", "parent": "cx", "labels": ["sp:cx"], "description": "Stream rows in pages per spec §5. owns: row pager; files: tool/pager.py\n- [ ] memory bounded by one page"}
+]
